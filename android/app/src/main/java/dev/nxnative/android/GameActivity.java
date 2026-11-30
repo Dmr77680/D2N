@@ -591,7 +591,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         boolean lowRam = memInfo.totalMem > 0 && memInfo.totalMem < (10L << 30);
         lowRamDevice = lowRam;
         if (lowRam) {
-            // (DM_VK_GPL_OPT stays on: with the CPU side at ~20 ms a frame, the GPU is the Retroid Pocket 5's limit, and the unoptimized pipelines cost it 20-30 %)
+            env.add("DM_VK_GPL_OPT=0");   // (on, measured on the Retroid Pocket 5: GPU 33 ms a frame against 28.6 off, 27.0 fps against 27.9: its background thread costs more than it gains there)
             // D2N, 8 GB (Retroid Pocket 5): Mario Kart World uses ~2 GiB of images, the Strong saver's ceiling is a sixth of RAM (1.28 GiB), so images were dropped and made
             // again every frame (texture prepare 15-35 ms of a 37 ms recording). A fixed 2.3 GiB stops that churn; the minute-by-minute smaps read (vk-rss) is off: it stalls the frame
             env.add("DM_VK_IMG_LIMIT_MB=2304");
@@ -601,7 +601,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             env.add("DM_VK_TEX_SOFT_LEVELS=3");
             env.add("DM_VK_NDSR=0");
             env.add("DM_VK_FSR=0");
-            // D2N test (Retroid Pocket 5, GPU-bound at ~28 fps): the game's mesh draws (water surfaces, fluid, tyre trails, shading-rate writes) skipped instead of drawn
+            // D2N (Retroid Pocket 5, GPU-bound at ~28 fps; kept: GPU 27.5 ms a frame against 32, 28.4 fps, the player is fine without them): the game's mesh draws (water surfaces, fluid, tyre trails, shading-rate writes) skipped instead of drawn
             // through compute: ~85 draws and 11 render passes split a frame. Measured against 1e468c6
             env.add("DM_VK_MESH_EMU=0");
         }
