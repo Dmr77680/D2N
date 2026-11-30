@@ -1419,4 +1419,18 @@
     <string name="home_moved_title">Las actualizaciones pasan a un nuevo responsable</string>
     <string name="home_moved_body">La próxima versión de D2N la compila y firma a partir de ahora el nuevo responsable. Se instala una sola vez como app nueva y seguirá recibiendo actualizaciones desde ahí. Las versiones anteriores siguen funcionando. Sigue la página del proyecto.</string>
     <string name="home_moved_open">Abrir la página del proyecto</string>
+    <!-- D2N / Nextendo -->
+    <string name="nextendo_account">Cuenta de Nextendo</string>
+    <string name="nextendo_not_signed_in">Sin sesión: toca para iniciar sesión con tu cuenta de Nextendo</string>
+    <string name="nextendo_signed_in_as">Sesión iniciada como %1$s</string>
+    <string name="nextendo_opening_browser">Abriendo la página de inicio de sesión de Nextendo en tu navegador…</string>
+    <string name="nextendo_sign_out">Cerrar sesión</string>
+    <string name="nextendo_play_online">Jugar en línea en Nextendo</string>
+    <string name="nextendo_play_online_note">Los modos en línea de Mario Kart World usan Nextendo Network. Desactivado: el juego sigue sin conexión.</string>
+    <string name="d2n_title">Mario Kart World en línea en Nextendo</string>
+    <string name="d2n_goal">D2N está hecho para un solo juego: Mario Kart World (versión 1.8.0, tu propia copia). Inicia sesión en Nextendo en Ajustes y luego corre en línea. La ayuda y las novedades están en el Discord de DEN.</string>
+    <string name="d2n_discord">Discord de DEN</string>
+    <string name="d2n_discord_note">Ayuda, errores y novedades: el soporte de D2N es solo allí</string>
+    <string name="d2n_project">El proyecto D2N</string>
+    <string name="d2n_project_note">Su página: el objetivo, la instalación y los créditos (basado en Banana Native)</string>
 </resources>

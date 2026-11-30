@@ -1411,4 +1411,18 @@
     <string name="home_moved_title">Updates übernimmt ein neuer Hauptbetreuer</string>
     <string name="home_moved_body">Die nächste Banana-Native-Version wird ab jetzt vom neuen Betreuer gebaut und signiert. Sie wird einmalig als neue App installiert und erhält dort weiterhin Updates. Frühere Versionen funktionieren weiter. Folge der Projektseite.</string>
     <string name="home_moved_open">Projektseite öffnen</string>
+    <!-- D2N / Nextendo -->
+    <string name="nextendo_account">Nextendo-Konto</string>
+    <string name="nextendo_not_signed_in">Nicht angemeldet: Tippe, um dich mit deinem Nextendo-Konto anzumelden</string>
+    <string name="nextendo_signed_in_as">Angemeldet als %1$s</string>
+    <string name="nextendo_opening_browser">Die Anmeldeseite von Nextendo wird in deinem Browser geöffnet…</string>
+    <string name="nextendo_sign_out">Abmelden</string>
+    <string name="nextendo_play_online">Online auf Nextendo spielen</string>
+    <string name="nextendo_play_online_note">Die Online-Modi von Mario Kart World nutzen Nextendo Network. Aus: Das Spiel bleibt offline.</string>
+    <string name="d2n_title">Mario Kart World online auf Nextendo</string>
+    <string name="d2n_goal">D2N ist für ein einziges Spiel gemacht: Mario Kart World (Version 1.8.0, deine eigene Kopie). Melde dich in den Einstellungen bei Nextendo an und fahre dann online. Hilfe und Neuigkeiten gibt es auf dem Discord von DEN.</string>
+    <string name="d2n_discord">Discord von DEN</string>
+    <string name="d2n_discord_note">Hilfe, Fehler und Neuigkeiten: Support für D2N gibt es nur dort</string>
+    <string name="d2n_project">Das Projekt D2N</string>
+    <string name="d2n_project_note">Seine Seite: Ziel, Einrichtung und Credits (basiert auf Banana Native)</string>
 </resources>

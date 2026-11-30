@@ -1427,4 +1427,18 @@
     <string name="home_moved_title">Оновлення переходять до нового головного супровідника</string>
     <string name="home_moved_body">Наступний випуск D2N відтепер збирає й підписує новий супровідник. Він встановлюється одноразово як нова програма й отримуватиме оновлення звідти. Попередні версії й надалі працюють. Стежте за сторінкою проєкту.</string>
     <string name="home_moved_open">Відкрити сторінку проєкту</string>
+    <!-- D2N / Nextendo -->
+    <string name="nextendo_account">Обліковий запис Nextendo</string>
+    <string name="nextendo_not_signed_in">Вхід не виконано: торкніться, щоб увійти з обліковим записом Nextendo</string>
+    <string name="nextendo_signed_in_as">Ви ввійшли як %1$s</string>
+    <string name="nextendo_opening_browser">Відкриваємо сторінку входу Nextendo у браузері…</string>
+    <string name="nextendo_sign_out">Вийти</string>
+    <string name="nextendo_play_online">Грати онлайн у Nextendo</string>
+    <string name="nextendo_play_online_note">Онлайн-режими Mario Kart World використовують Nextendo Network. Вимкнено: гра залишається офлайн.</string>
+    <string name="d2n_title">Mario Kart World онлайн у Nextendo</string>
+    <string name="d2n_goal">D2N створено для однієї гри: Mario Kart World (версія 1.8.0, ваша власна копія). Увійдіть у Nextendo в налаштуваннях, а потім грайте онлайн. Допомога й новини — у Discord DEN.</string>
+    <string name="d2n_discord">Discord DEN</string>
+    <string name="d2n_discord_note">Допомога, помилки й новини: підтримка D2N лише там</string>
+    <string name="d2n_project">Проєкт D2N</string>
+    <string name="d2n_project_note">Його сторінка: мета, встановлення й подяки (на основі Banana Native)</string>
 </resources>

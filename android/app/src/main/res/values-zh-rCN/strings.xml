@@ -1403,4 +1403,18 @@
     <string name="home_moved_title">更新将转由新的主要维护者负责</string>
     <string name="home_moved_body">D2N 的下一个版本今后由新维护者构建并签名。它将作为新应用安装一次,并从此持续获得更新。旧版本仍可继续使用。请关注项目页面。</string>
     <string name="home_moved_open">打开项目页面</string>
+    <!-- D2N / Nextendo -->
+    <string name="nextendo_account">Nextendo 账号</string>
+    <string name="nextendo_not_signed_in">未登录：点按以使用 Nextendo 账号登录</string>
+    <string name="nextendo_signed_in_as">已登录为 %1$s</string>
+    <string name="nextendo_opening_browser">正在浏览器中打开 Nextendo 登录页面…</string>
+    <string name="nextendo_sign_out">退出登录</string>
+    <string name="nextendo_play_online">在 Nextendo 上联机游玩</string>
+    <string name="nextendo_play_online_note">Mario Kart World 的联机模式使用 Nextendo Network。关闭：游戏保持离线。</string>
+    <string name="d2n_title">在 Nextendo 上联机玩 Mario Kart World</string>
+    <string name="d2n_goal">D2N 只为一款游戏而做：Mario Kart World（1.8.0 版，你自己的副本）。在设置中登录 Nextendo，然后联机比赛。帮助和新闻在 DEN 的 Discord。</string>
+    <string name="d2n_discord">DEN 的 Discord</string>
+    <string name="d2n_discord_note">帮助、错误和新闻：D2N 的支持只在那里</string>
+    <string name="d2n_project">D2N 项目</string>
+    <string name="d2n_project_note">项目页面：目标、安装和致谢（基于 Banana Native）</string>
 </resources>

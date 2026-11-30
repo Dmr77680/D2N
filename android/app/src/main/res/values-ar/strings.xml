@@ -1443,4 +1443,18 @@
     <string name="home_moved_title">التحديثات تنتقل إلى مشرف رئيسي جديد</string>
     <string name="home_moved_body">سيُبنى الإصدار التالي من D2N ويُوقَّع من الآن فصاعدًا بواسطة المشرف الجديد. يُثبَّت مرة واحدة كتطبيق جديد ويتلقى التحديثات من هناك. تبقى الإصدارات السابقة تعمل. تابع صفحة المشروع.</string>
     <string name="home_moved_open">فتح صفحة المشروع</string>
+    <!-- D2N / Nextendo -->
+    <string name="nextendo_account">حساب Nextendo</string>
+    <string name="nextendo_not_signed_in">لم تسجّل الدخول: انقر لتسجيل الدخول بحساب Nextendo</string>
+    <string name="nextendo_signed_in_as">تم تسجيل الدخول باسم %1$s</string>
+    <string name="nextendo_opening_browser">جارٍ فتح صفحة تسجيل الدخول إلى Nextendo في المتصفح…</string>
+    <string name="nextendo_sign_out">تسجيل الخروج</string>
+    <string name="nextendo_play_online">العب عبر الإنترنت على Nextendo</string>
+    <string name="nextendo_play_online_note">تستخدم أوضاع Mario Kart World عبر الإنترنت شبكة Nextendo Network. عند الإيقاف: تبقى اللعبة دون اتصال.</string>
+    <string name="d2n_title">Mario Kart World عبر الإنترنت على Nextendo</string>
+    <string name="d2n_goal">صُمّم D2N للعبة واحدة فقط: Mario Kart World (الإصدار 1.8.0، نسختك الخاصة). سجّل الدخول إلى Nextendo من الإعدادات، ثم تسابق عبر الإنترنت. المساعدة والأخبار على Discord الخاص بـ DEN.</string>
+    <string name="d2n_discord">Discord الخاص بـ DEN</string>
+    <string name="d2n_discord_note">المساعدة والأخطاء والأخبار: دعم D2N هناك فقط</string>
+    <string name="d2n_project">مشروع D2N</string>
+    <string name="d2n_project_note">صفحته: الهدف والتثبيت والشكر (مبني على Banana Native)</string>
 </resources>
