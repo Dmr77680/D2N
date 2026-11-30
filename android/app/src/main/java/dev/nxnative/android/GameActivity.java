@@ -591,7 +591,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         boolean lowRam = memInfo.totalMem > 0 && memInfo.totalMem < (10L << 30);
         lowRamDevice = lowRam;
         if (lowRam) {
-            env.add("DM_VK_GPL_OPT=0");
+            // (DM_VK_GPL_OPT stays on: with the CPU side at ~20 ms a frame, the GPU is the Retroid Pocket 5's limit, and the unoptimized pipelines cost it 20-30 %)
             // D2N, 8 GB (Retroid Pocket 5): Mario Kart World uses ~2 GiB of images, the Strong saver's ceiling is a sixth of RAM (1.28 GiB), so images were dropped and made
             // again every frame (texture prepare 15-35 ms of a 37 ms recording). A fixed 2.3 GiB stops that churn; the minute-by-minute smaps read (vk-rss) is off: it stalls the frame
             env.add("DM_VK_IMG_LIMIT_MB=2304");
