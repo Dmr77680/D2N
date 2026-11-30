@@ -301,6 +301,7 @@ typedef struct vka_img {
     int is_video;
     uint64_t last_frame;
     uint64_t wr_frame, wr_prev;   // the frame of its last GPU write, and the frame of the write before that frame (vka_img_written): vka_draw.c pass_redrawn
+    uint8_t prune_cand;      // a candidate of the prune in progress (vka_tex_prune_locked: its texture IDs found in one pass over the registry)
     uint64_t pool_frame;     // the last prune that found a live texture pool slot naming it (vka_tex_prune_locked): shaders may read it through the pool, so it is in use
     uint64_t last_fence;
     int no_storage;          // remaking it with storage use was refused (img_storage_upgrade): not tried again

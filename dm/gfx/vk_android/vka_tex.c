@@ -1799,6 +1799,7 @@ static void img_limit_update(uint64_t cur_frame) {   // caller holds g_tmu
     }
     img_diag(&in, lim, imgs, &cfg, pressed);
 }
+static int ptr_cmp(const void *a, const void *b) { uintptr_t x = (uintptr_t)*(void *const *)a, y = (uintptr_t)*(void *const *)b; return x < y ? -1 : x > y; }
 typedef struct { vka_img *im; uint64_t last; int gpu; } prune_ent;
 static int prune_cmp(const void *a, const void *b) { const prune_ent *x = a, *y = b; return vktl_order(x->gpu, x->last, y->gpu, y->last); }
 static void vka_tex_prune_locked(void) {
@@ -1857,6 +1858,24 @@ static void vka_tex_prune_locked(void) {
     // in the working set either (that exclusion ran above), and the working set is what this guard protects. The prerequisite is vktl_sub's: a lone image is the whole cache
     uint64_t last_age = 0;
     int cut = 0;
+    // The texture IDs of the evicted images are written again (redirty_ids), but one pass over the whole registry per image (Mario Kart World: ~1,000 images a prune, a
+    // registry of tens of thousands of IDs) took 0.25 ms an image, a 150-300 ms frame each prune (Retroid Pocket 5: 15-19 fps every ~20 s). Now one pass before the loop
+    // finds the IDs of every candidate, and after it those whose image went are written again: the same IDs, the same submission (DM_VK_PRUNE_BATCH=0: the old way)
+    int batch = VKA_ENV("DM_VK_PRUNE_BATCH", 1) != 0 && nc > 1;
+    typedef struct { int id; vka_img *im; } prune_id;
+    static prune_id *pid; static int pidcap; int npid = 0;
+    static vka_img **gone; static int gonecap; int ngone = 0;
+    if (batch) {
+        for (int k = 0; k < nc; k++) c[k].im->prune_cand = 1;
+        for (int id = 1; id < g_ntreg; id++) {
+            if (!g_treg[id].t.serial) continue;
+            smap_ent *e = map_get(g_treg[id].t.serial);
+            if (!e || !e->im || !e->im->prune_cand) continue;
+            if (npid == pidcap) { pidcap = pidcap ? pidcap * 2 : 1024; pid = realloc(pid, (size_t)pidcap * sizeof *pid); }
+            pid[npid++] = (prune_id){id, e->im};
+        }
+        if (gonecap < nc) { gonecap = nc + 256; gone = realloc(gone, (size_t)gonecap * sizeof *gone); }
+    }
     for (int k = 0; k < nc && total_bytes > target; k++) {
         if (budget_ns && vktl_budget_spent(budget_ns, k, prune_ns + (now_ns() - t_prune))) { cut = 1; break; }
         if (vktl_guard_ws(&cfg, pinned, total_bytes, (uint64_t)c[k].im->bytes, g_img_ws)) continue;
@@ -1866,9 +1885,19 @@ static void vka_tex_prune_locked(void) {
             if (atomic_fetch_add(&ng, 1) < 8) VRED("image cache: GPU-written image serial %llu %ux%u format %#x evicted under memory pressure: it is made again empty when the game uses it",
                                                    (unsigned long long)c[k].im->serial, c[k].im->w, c[k].im->h, c[k].im->d.format);
         }
-        img_evict_locked(c[k].im);
+        if (batch) { vka_img *im = c[k].im; im->prune_cand = 0; gone[ngone++] = im; map_del_im(im); im->refs = 1; unref_locked(im); }
+        else img_evict_locked(c[k].im);
         uint64_t after = g_img_bytes + vka_imem_zbytes(), b = before > after ? before - after : 0;
         pruned++; bytes_freed += b; total_bytes = after; last_age = cur_frame - c[k].last;   // (skipped candidates break the array's order: not c[pruned - 1])
+    }
+    if (batch) {   // (the evicted images are compared by address only: their memory may already be queued for destruction)
+        qsort(gone, (size_t)ngone, sizeof *gone, ptr_cmp);
+        for (int i = 0; i < npid; i++)
+            if (ngone && bsearch(&pid[i].im, gone, (size_t)ngone, sizeof *gone, ptr_cmp)) dirty(&g_tdirty, &g_ntd, &g_tdcap, &g_tdflag, 1 << 20, pid[i].id);
+        for (int k = 0; k < nc; k++) {
+            vka_img *im = c[k].im;
+            if (!(ngone && bsearch(&im, gone, (size_t)ngone, sizeof *gone, ptr_cmp))) im->prune_cand = 0;
+        }
     }
     if (budget_ns) { prune_ns += now_ns() - t_prune; g_prune_more = cut; }
     g_img_evict_n += (uint64_t)pruned; g_img_evict_b += bytes_freed;
