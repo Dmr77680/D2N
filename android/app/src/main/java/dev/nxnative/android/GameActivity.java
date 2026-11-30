@@ -601,6 +601,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             env.add("DM_VK_TEX_SOFT_LEVELS=3");
             env.add("DM_VK_NDSR=0");
             env.add("DM_VK_FSR=0");
+            // D2N: each cache prune evicted ~1,000 images in one frame (145 MiB, a drop to 15-19 fps every ~20 s on the Retroid Pocket 5): at most 2 ms of it a frame
+            env.add("DM_VK_PRUNE_MS=2");
         }
         int ramLevel = lowRam ? 2 : Prefs.ramSaverLevel(this, id);   // 0 off, 1 RAM saver, 2 Strong (the host reads DM_VK_RAM_SAVER=2 for the finest two texture levels left out, a sixth of RAM for the texture cache, one background compile at a time)
         if (ramLevel > 0) { env.add("DM_MEM_FILEBACK=1"); env.add("DM_MEM_FILEBACK_KINDS=shader,texture"); env.add("DM_VK_RAM_SAVER=" + ramLevel); }   // Game settings › RAM saver: texture pools in a file in TMPDIR, the cache folder (vka_mem.c "File-backed pools"); lines of env.txt or the game's own come later and win
