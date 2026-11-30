@@ -382,7 +382,9 @@ public final class MainActivity extends Activity {
     private String poppedLine(long n) { return "Bananas Popped: " + java.text.NumberFormat.getIntegerInstance().format(n); }
 
     /** The player wiki (its pages are written and kept up to date on the project's site, so the app links to it and keeps no copy) */
-    static final String WIKI_URL = "https://git.eden-emu.dev/moceure/BananaNative/wiki";
+    static final String WIKI_URL = "https://github.com/Dmr77680/D2N";   // D2N: the project's page (its README: the goal, setup, Nextendo)
+    static final String DISCORD_URL = "https://discord.gg/YjdS6wrbUj";   // D2N: support is on DEN's Discord only
+    static final String NEXTENDO_URL = "https://nextendo.network";
 
     // ---- Home: the games as one row of artwork tiles, a dock of round buttons under it, and under the dock what is selected (as the console's home screen) ----
 
@@ -421,6 +423,7 @@ public final class MainActivity extends Activity {
         top.addView(dock(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
         content.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
         if (!BuildConfig.NX_MOVED_TO.isEmpty()) Ui.add(content, movedCard(), 8);   // the project's hand-over: never dismissed, in every language
+        Ui.add(content, d2nCard(), 8);   // D2N: what the app is for, Nextendo and the Discord
         accessCard = accessCard();
         Ui.add(content, accessCard, 8);
         Ondevice.attach(this);   // a game being prepared: its tile carries the ring, the card is only in the job's sheet (never added to Home)
@@ -479,7 +482,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams up = new LinearLayout.LayoutParams(dp(36), dp(36));
         up.leftMargin = up.rightMargin = dp(3);
         dockRow.addView(userButton, up);
-        dockRow.addView(dockButton(R.drawable.ic_wiki, Tx.s(R.string.settings_player_wiki), false, v -> openLink(WIKI_URL)));
+        dockRow.addView(dockButton(R.drawable.ic_wiki, Tx.s(R.string.d2n_discord), false, v -> openLink(DISCORD_URL)));   // D2N: DEN's Discord, where support is
         settingsButton = dockButton(R.drawable.ic_settings, Tx.s(R.string.home_settings), false, v -> page(true));
         FrameLayout sb = new FrameLayout(this);   // the button with the update dot in its corner
         sb.setLayoutParams(settingsButton.getLayoutParams());
@@ -622,6 +625,19 @@ public final class MainActivity extends Activity {
             ViewGroup.LayoutParams p = v.getLayoutParams();
             if (p instanceof LinearLayout.LayoutParams && ((LinearLayout.LayoutParams) p).topMargin == 0) ((LinearLayout.LayoutParams) p).topMargin = dp(gapDp);
         }
+    }
+
+    /** D2N: the app's purpose in two lines, with Nextendo and DEN's Discord a tap away */
+    private View d2nCard() {
+        LinearLayout c = Ui.card(this);
+        c.addView(Ui.heading(this, Tx.s(R.string.d2n_title)));
+        Ui.add(c, Ui.body(this, Tx.s(R.string.d2n_goal)), 4);
+        LinearLayout b = Ui.row(this);
+        b.addView(Ui.button(this, Tx.s(R.string.d2n_discord), Ui.Kind.PRIMARY, v -> openLink(DISCORD_URL)), Ui.wrap());
+        LinearLayout.LayoutParams nl = Ui.wrap(); nl.setMarginStart(dp(8));
+        b.addView(Ui.button(this, Tx.s(R.string.d2n_nextendo), Ui.Kind.TONAL, v -> openLink(NEXTENDO_URL)), nl);
+        Ui.add(c, b, 10, Ui.wrap());
+        return c;
     }
 
     /** "Updates are moving to a new lead maintainer": a permanent card, only in a build made with -PnxMovedTo (the last release of the old signing key); its button opens that page */
@@ -770,8 +786,10 @@ public final class MainActivity extends Activity {
         upd.addView(new Ui.Setting(this, "💾", Tx.s(R.string.settings_backup_before_update), null)   // UpdateBackupUi: the saves outside app storage before an update installs
                 .toggle(this, Prefs.backupBeforeUpdate(this), (b, on) -> Prefs.backupBeforeUpdate(this, on))
                 .value(Tx.s(R.string.settings_backup_before_update_note)).view);
-        upd.addView(new Ui.Setting(this, "📖", Tx.s(R.string.settings_player_wiki), v -> openLink(WIKI_URL)).chevron(this)
-                .value(Tx.s(R.string.settings_guides_what_every_setting_does)).view);
+        upd.addView(new Ui.Setting(this, "💬", Tx.s(R.string.d2n_discord), v -> openLink(DISCORD_URL)).chevron(this)   // D2N
+                .value(Tx.s(R.string.d2n_discord_note)).view);
+        upd.addView(new Ui.Setting(this, "📖", Tx.s(R.string.d2n_project), v -> openLink(WIKI_URL)).chevron(this)
+                .value(Tx.s(R.string.d2n_project_note)).view);
 
         // Banana-Den: the Nextendo Network account (Nextendo.java), for online play
         Ui.add(content, Ui.section(this, Tx.s(R.string.nextendo_section)), Ui.SECTION_GAP);
