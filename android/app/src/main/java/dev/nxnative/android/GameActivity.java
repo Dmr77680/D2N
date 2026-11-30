@@ -604,6 +604,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             // D2N (Retroid Pocket 5, GPU-bound at ~28 fps; kept: GPU 27.5 ms a frame against 32, 28.4 fps, the player is fine without them): the game's mesh draws (water surfaces, fluid, tyre trails, shading-rate writes) skipped instead of drawn
             // through compute: ~85 draws and 11 render passes split a frame. Measured against 1e468c6
             env.add("DM_VK_MESH_EMU=0");
+            env.add("D2N_PIN_AB=60");   // D2N measurement: thread placement on and off every 60 s (nxlaunch.c), to see whether the 3 middle cores squeeze the game's threads
         }
         int ramLevel = lowRam ? 2 : Prefs.ramSaverLevel(this, id);   // 0 off, 1 RAM saver, 2 Strong (the host reads DM_VK_RAM_SAVER=2 for the finest two texture levels left out, a sixth of RAM for the texture cache, one background compile at a time)
         if (ramLevel > 0) { env.add("DM_MEM_FILEBACK=1"); env.add("DM_MEM_FILEBACK_KINDS=shader,texture"); env.add("DM_VK_RAM_SAVER=" + ramLevel); }   // Game settings › RAM saver: texture pools in a file in TMPDIR, the cache folder (vka_mem.c "File-backed pools"); lines of env.txt or the game's own come later and win

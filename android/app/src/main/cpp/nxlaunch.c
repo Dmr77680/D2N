@@ -555,7 +555,7 @@ static long cpu_max_khz(int c) {
 }
 JNIEXPORT jint JNICALL Java_dev_nxnative_android_Native_pinThreads(JNIEnv *env, jclass cls) {
     (void)env; (void)cls;
-    static cpu_set_t fast, mid; static int ready;
+    static cpu_set_t fast, mid, all; static int ready;
     if (!ready) {
         int n = (int)sysconf(_SC_NPROCESSORS_CONF); if (n > CPU_SETSIZE) n = CPU_SETSIZE;
         long top = 0;
@@ -566,9 +566,20 @@ JNIEXPORT jint JNICALL Java_dev_nxnative_android_Native_pinThreads(JNIEnv *env, 
         CPU_ZERO(&fast); CPU_ZERO(&mid);
         for (int c = 0; c < n; c++) { long k = cpu_max_khz(c); if (k == top) CPU_SET(c, &fast); else if (k * 4 >= top * 3) CPU_SET(c, &mid); }
         if (!CPU_COUNT(&mid)) mid = fast;
+        CPU_ZERO(&all); for (int c = 0; c < n; c++) CPU_SET(c, &all);
         ready = 1;
         fprintf(stderr, "[nxlaunch] thread placement: the replay thread on %d core(s) at %ld MHz, the encoder and the game on %d%s\n",
                 CPU_COUNT(&fast), top / 1000, CPU_COUNT(&mid), CPU_EQUAL(&mid, &fast) ? " (the same: no middle cluster)" : "");
+    }
+    // D2N_PIN_AB=<seconds> (a measurement): the placement alternates with none (every core, Android's own choice) every that many seconds, one log line at each switch,
+    // so one run compares the two on the same races (the pace lines between two switch lines belong to that phase)
+    static long ab = -2; static struct timespec ab0; static int ab_phase = -1;
+    if (ab == -2) { const char *v = getenv("D2N_PIN_AB"); ab = v && *v ? atol(v) : 0; clock_gettime(CLOCK_MONOTONIC, &ab0); }
+    int unpinned = 0;
+    if (ab > 0) {
+        struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
+        unpinned = (int)(((t.tv_sec - ab0.tv_sec) / ab) % 2);
+        if (unpinned != ab_phase) { ab_phase = unpinned; fprintf(stderr, "[nxlaunch] pin A/B: phase %s\n", unpinned ? "B, every core (no placement)" : "A, placed"); }
     }
     DIR *d = opendir("/proc/self/task"); if (!d) return 0;
     int placed = 0; struct dirent *e;
@@ -582,7 +593,7 @@ JNIEXPORT jint JNICALL Java_dev_nxnative_android_Native_pinThreads(JNIEnv *env, 
         if (!g) continue;   // not a placed thread; looked at again next time (a thread may be renamed after it starts)
         // Checked every call, not once: the replay thread starts under the name of the game thread that made it, and Android resets every thread to all cores
         // when it moves the app between foreground and background
-        const cpu_set_t *to = g == 1 ? &fast : &mid; cpu_set_t cur;
+        const cpu_set_t *to = unpinned ? &all : g == 1 ? &fast : &mid; cpu_set_t cur;
         if (!sched_getaffinity(tid, sizeof cur, &cur) && CPU_EQUAL(&cur, to)) continue;
         if (!sched_setaffinity(tid, sizeof *to, to)) placed++;   // fails while a core is parked (core control at low load): the next call places it
     }
