@@ -112,14 +112,20 @@ final class Chat {
         list.setOrientation(LinearLayout.VERTICAL);
         ScrollView scroll = new ScrollView(a);
         scroll.addView(list);
-        col.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 280)));
         TextView status = Ui.small(a, Tx.s(R.string.d2n_chat_loading));
         col.addView(status);
+        // The messages take about a third of the screen's height, so the box to write in stays visible in landscape (a handheld's 1080p screen is ~430 dp tall)
+        int screenDp = (int) (a.getResources().getDisplayMetrics().heightPixels / a.getResources().getDisplayMetrics().density);
+        col.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, Math.max(90, Math.min(280, screenDp * 30 / 100)))));
+        LinearLayout input = Ui.row(a);
+        input.setGravity(Gravity.CENTER_VERTICAL);
         EditText box = new EditText(a);
         box.setHint(Tx.s(R.string.d2n_chat_hint));
         box.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        box.setMaxLines(3);
-        col.addView(box, Ui.fill());
+        box.setSingleLine();
+        box.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND);
+        input.addView(box, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        col.addView(input, Ui.fill());
 
         final long[] last = {0};
         final boolean[] alive = {true}, busy = {false};
@@ -133,7 +139,7 @@ final class Chat {
                     busy[0] = false;
                     if (!alive[0]) return;
                     JSONArray m = r.json == null ? null : r.json.optJSONArray("messages");
-                    if (r.code != 200 || m == null) { status.setText(Tx.s(R.string.d2n_chat_error)); }
+                    if (r.code != 200 || m == null) { status.setText(Tx.s(R.string.d2n_chat_error_code, r.code)); }
                     else {
                         status.setText("");
                         long newest = last[0];
@@ -156,21 +162,29 @@ final class Chat {
             }, "d2n-chat").start();
         };
 
-        AlertDialog d = new PadFocus.Builder(a).setTitle(name).setView(col)
-                .setPositiveButton(Tx.s(R.string.d2n_chat_send), null)
-                .setNegativeButton(Tx.s(R.string.d2n_close), null).create();
-        d.setOnDismissListener(x -> { alive[0] = false; UI.removeCallbacks(poll[0]); if (onClose != null) onClose.run(); });
-        d.setOnShowListener(x -> d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+        Runnable send = () -> {
             String text = box.getText().toString().trim();
             if (text.isEmpty()) return;
             box.setText("");
+            status.setText(Tx.s(R.string.d2n_chat_sending));
             new Thread(() -> {
                 Reply r;
                 try { r = request(a, "POST", "/v1/send", new JSONObject().put("to", pid).put("text", text)); } catch (Exception e) { r = new Reply(0, null); }
                 final int code = r.code;
-                a.runOnUiThread(() -> { if (code / 100 != 2) status.setText(Tx.s(R.string.d2n_chat_error)); UI.removeCallbacks(poll[0]); poll[0].run(); });
+                a.runOnUiThread(() -> {
+                    status.setText(code / 100 == 2 ? "" : Tx.s(R.string.d2n_chat_error_code, code));
+                    if (code / 100 == 2) bubble(a, list, text, true);   // shown at once; the next poll brings it with its id
+                    scroll.post(() -> scroll.fullScroll(ScrollView.FOCUS_DOWN));
+                });
             }).start();
-        }));
+        };
+        LinearLayout.LayoutParams sl = Ui.wrap(); sl.setMarginStart(Ui.dp(a, 6));
+        input.addView(Ui.button(a, Tx.s(R.string.d2n_chat_send), Ui.Kind.PRIMARY, v -> send.run()), sl);
+        box.setOnEditorActionListener((v, id, e) -> { send.run(); return true; });
+        AlertDialog d = new PadFocus.Builder(a).setTitle(name).setView(col)
+                .setNegativeButton(Tx.s(R.string.d2n_close), null).create();
+        d.setOnDismissListener(x -> { alive[0] = false; UI.removeCallbacks(poll[0]); if (onClose != null) onClose.run(); });
+        if (d.getWindow() != null) d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         d.show();
         poll[0].run();
     }

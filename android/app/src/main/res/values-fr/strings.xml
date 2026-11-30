@@ -1469,4 +1469,6 @@
     <string name="d2n_chat_error">Le serveur de discussion n\'a pas répondu.</string>
     <string name="d2n_chat_empty">Pas encore de message : dis bonjour !</string>
     <string name="d2n_players_online">%1$d joueurs en ligne sur Mario Kart World (Nextendo)</string>
+    <string name="d2n_chat_sending">Envoi…</string>
+    <string name="d2n_chat_error_code">Le serveur de discussion n\'a pas répondu (%1$d).</string>
 </resources>
