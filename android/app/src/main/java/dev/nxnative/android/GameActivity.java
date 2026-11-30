@@ -596,6 +596,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             // again every frame (texture prepare 15-35 ms of a 37 ms recording). A fixed 2.3 GiB stops that churn; the minute-by-minute smaps read (vk-rss) is off: it stalls the frame
             env.add("DM_VK_IMG_LIMIT_MB=2304");
             env.add("DM_MEM_RSSLOG=0");
+            // D2N, 30 fps on 8 GB: textures without their three finest levels (a quarter of the memory per level left out: no churn, softer up close), and no upscaler
+            // pass on the GPU (added after GameUpscaler.env: the later line wins)
+            env.add("DM_VK_TEX_SOFT_LEVELS=3");
+            env.add("DM_VK_NDSR=0");
+            env.add("DM_VK_FSR=0");
         }
         int ramLevel = lowRam ? 2 : Prefs.ramSaverLevel(this, id);   // 0 off, 1 RAM saver, 2 Strong (the host reads DM_VK_RAM_SAVER=2 for the finest two texture levels left out, a sixth of RAM for the texture cache, one background compile at a time)
         if (ramLevel > 0) { env.add("DM_MEM_FILEBACK=1"); env.add("DM_MEM_FILEBACK_KINDS=shader,texture"); env.add("DM_VK_RAM_SAVER=" + ramLevel); }   // Game settings › RAM saver: texture pools in a file in TMPDIR, the cache folder (vka_mem.c "File-backed pools"); lines of env.txt or the game's own come later and win
