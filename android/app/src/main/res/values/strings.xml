@@ -1543,4 +1543,5 @@
     <string name="d2n_chat_send">Send</string>
     <string name="d2n_chat_error">The chat server did not answer.</string>
     <string name="d2n_chat_empty">No messages yet: say hello!</string>
+    <string name="d2n_players_online">%1$d players online in Mario Kart World on Nextendo</string>
 </resources>

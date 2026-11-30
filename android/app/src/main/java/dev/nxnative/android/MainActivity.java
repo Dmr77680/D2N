@@ -628,10 +628,28 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private TextView onlineLine;
+    private final android.os.Handler onlineUi = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable onlinePoll = new Runnable() {
+        @Override public void run() {
+            new Thread(() -> {
+                int n = Friends.mkwOnline();
+                runOnUiThread(() -> {
+                    if (onlineLine == null) return;
+                    onlineLine.setVisibility(n < 0 ? View.GONE : View.VISIBLE);
+                    if (n >= 0) onlineLine.setText(Tx.s(R.string.d2n_players_online, n));
+                });
+            }, "d2n-online").start();
+            onlineUi.postDelayed(this, 30000);
+        }
+    };
+
     /** D2N: the app's purpose in two lines, with Nextendo and DEN's Discord a tap away */
     private View d2nCard() {
         LinearLayout c = Ui.card(this);
         c.addView(Ui.heading(this, Tx.s(R.string.d2n_title)));
+        onlineLine = Ui.add(c, Ui.text(this, "", 14, R.color.bn_leaf, 700), 2);   // players in the game on Nextendo now, every 30 s while Home shows
+        onlineLine.setVisibility(View.GONE);
         Ui.add(c, Ui.body(this, Tx.s(R.string.d2n_goal)), 4);
         LinearLayout b = Ui.row(this);
         b.addView(Ui.button(this, Tx.s(R.string.d2n_discord), Ui.Kind.PRIMARY, v -> openLink(DISCORD_URL)), Ui.wrap());
@@ -1106,6 +1124,7 @@ public final class MainActivity extends Activity {
         Updater.resume(this);   // back from "Install unknown apps" with an update download waiting
         Nextendo.refreshAsync(this);   // Banana-Den: keeps the Nextendo session fresh for the next game
         Friends.presence(this, 1, "");   // D2N: online on Nextendo while the launcher shows
+        onlineUi.removeCallbacks(onlinePoll); onlinePoll.run();   // D2N: the players online in the game
         ExitWatch.resume(this);
         sampleTick();   // the shader check's cards (the line goes on by itself in the background)
         updateTick();   // a game that ended unexpectedly: "The game stopped unexpectedly", once (and every 2 s while a game runs and Home shows)
@@ -1121,6 +1140,7 @@ public final class MainActivity extends Activity {
     /** The bananas stop while the screen is covered (a game, the self-test, settings) or off */
     @Override protected void onPause() {
         resumed = false;
+        onlineUi.removeCallbacks(onlinePoll);
         Friends.stop(this, false);   // D2N: Nextendo forgets the presence after 90 s (the game, if it starts, says it is playing)
         UsersUi.commitName(this);
         bananas.setRunning(false);
