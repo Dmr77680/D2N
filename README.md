@@ -37,20 +37,22 @@ An app **dedicated to a single game**, Mario Kart World, so it can stay as light
 - Signing in to Nextendo from the app (you sign in in your browser: D2N never sees your password).
 - Matchmaking and full online races.
 - A steady 30 fps, and 60 with Lossless Scaling frame generation (optional, needs your own `Lossless.dll`).
-- Tested on the **Retroid Pocket 6** (Snapdragon 8 Gen 2, 12 GB of RAM).
+- Tested on the **Retroid Pocket 6** (Snapdragon 8 Gen 2, 12 GB of RAM) and the **Retroid Pocket 5** (Snapdragon 865, 8 GB of RAM: a lighter mode turns on by itself, close to 30 fps in races, with some water effects and tyre marks hidden).
 
 ## 🔑 Requirements
 
 1. **Your own copy of Mario Kart World**, version **1.8.0**, dumped from your console. D2N ships no game files.
-2. **An Android device** with a recent chip (Snapdragon 8 Gen 2 class) and **12 GB of RAM**. 8 GB devices start in a low-memory mode (experimental, not guaranteed).
-3. **A free Nextendo account**, made on [nextendo.network](https://nextendo.network) and linked to your Discord account, as Nextendo requires.
+2. **An Android device** with a Snapdragon chip and at least **8 GB of RAM** (12 GB recommended). 8 GB devices start in a lighter mode by themselves.
+3. **The recommended driver: [Turnip v27.0.0-R3](https://github.com/StevenMXZ/Adreno-Tools-Drivers/releases/tag/v40)**. It works on Adreno 6xx, 7xx and 8xx GPUs, and it is **required on Adreno 6xx devices** like the Retroid Pocket 5: without it, the screen stays black.
+4. **A free Nextendo account**, made on [nextendo.network](https://nextendo.network) and linked to your Discord account, as Nextendo requires.
 
 ## 📥 Install
 
-1. Download **`D2N-test.apk`** from [Releases](../../releases) and install it.
-2. Add your game, then let the app **prepare the shaders** once (or use a shader pack already prepared for version 1.8.0).
-3. In **Settings**, **Nextendo** section, sign in, then turn on **"Play online on Nextendo"**.
-4. Start the game and go online.
+1. Download the latest **`D2N-v…apk`** from [Releases](../../releases) and install it.
+2. Install the recommended driver (see Requirements) and select it for the game in the app.
+3. Add your game, then let the app **prepare the shaders** once (or use a shader pack already prepared for version 1.8.0).
+4. In **Settings**, **Nextendo** section, sign in, then turn on **"Play online on Nextendo"**.
+5. Start the game and go online.
 
 **Tip:** the first time on a course the game freezes for a few seconds while it prepares its graphics. They are kept afterwards, even across updates. Race a few courses offline before playing online: they will be ready.
 
