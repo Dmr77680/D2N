@@ -1,0 +1,115 @@
+# D2N: builds the app's APK on GitHub's Ubuntu runners (android/README.md "Build the APK"), so nothing has to be built by hand.
+#   1. the on-device packer's stage (android/ondevice/build.sh: CPython for Android, Capstone, lz4, libnxpack, libzbicdec, libcra, the translator and SPIRV-Tools),
+#      cached until one of its sources changes (the cache key below lists them);
+#   2. the APK with only Mario Kart World's host (-PnxGames), as its own app (-PnxApp=den: dev.nxnative.android.den, label D2N), so it installs beside
+#      Banana Native without replacing it (the package id stays the one of the Banana-Den test builds, so they update in place).
+# The APK is uploaded as the run's artifact "D2N-apk" and published as the pre-release "test-build" (D2N-test.apk).
+name: build-apk
+
+on:
+  push:
+    branches: [android]
+    paths-ignore: ['**.md', 'docs/**', 'wiki/**', '.forgejo/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write   # the test build's pre-release (last step)
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NDK_VERSION: 28.2.13676358     # android/app/build.gradle ndkVersion
+  GAMES: 0400C3F00006E000        # Mario Kart World
+  APP: den
+  LABEL: D2N
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  apk:
+    name: Build the APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Android NDK, zsh and Ninja
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq zsh ninja-build
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" --install "ndk;$NDK_VERSION" "platforms;android-36" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          echo "STAGE_WORK=${{ runner.temp }}/ondevice" >> "$GITHUB_ENV"
+
+      - name: Packer stage from the cache
+        id: stage
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ondevice/stage
+          key: ondevice-stage-${{ env.NDK_VERSION }}-${{ hashFiles('android/ondevice/**', 'dm/gfx/tools/dmsh_xlate_android/**', 'dm/gfx/tools/dmsh_xlate/**', 'dm/third_party/ryujinx/src/Ryujinx.Graphics.Shader/**', 'dm/third_party/ryujinx/src/Ryujinx.Common/**', 'dm/third_party/ryujinx/src/Spv.Generator/**', 'dm/third_party/zstd-zbic/**', 'dm/gfx/tools/cra_unscramble.c', 'dm/gfx/tools/xlate_tree.py') }}
+
+      - name: Build the packer stage
+        if: steps.stage.outputs.cache-hit != 'true'
+        run: |
+          zsh android/ondevice/build.sh "$STAGE_WORK" all || {
+            for f in "$STAGE_WORK"/xlate.log "$STAGE_WORK"/spvtools.log "$STAGE_WORK"/build/capstone.log; do
+              [ -f "$f" ] && { echo "::group::$f"; tail -80 "$f"; echo "::endgroup::"; }
+            done
+            exit 1
+          }
+
+      - name: Build the APK
+        working-directory: android/app
+        run: |
+          # One debug key for every build (Banana Native's APKs are signed with the debug key): a runner makes a new one each time, and Android refuses an update
+          # signed with another key. Not a secret: the standard debug key's passwords, kept in the repository so every test build installs over the last.
+          # Gradle is given the file itself (-PnxDebugStore): a copy in ~/.android was not the one it used.
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          ./gradlew --no-daemon --stacktrace \
+            -PnxPackStage="$STAGE_WORK/stage" \
+            -PnxApp="$APP" -PnxLabel="$LABEL" -PnxGames="$GAMES" \
+            -PnxDebugStore="$GITHUB_WORKSPACE/.github/d2n-debug.keystore" \
+            apk
+          ls -la out/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: D2N-apk
+          path: android/app/out/nxnative-android-${{ env.APP }}.apk
+          if-no-files-found: error
+
+      # A test build of the android branch, as a pre-release that is replaced at each build (tag test-build): a direct download link, no zip.
+      # Its notes list the APK's native libraries, so a build can be checked without downloading it.
+      - name: Publish the test build
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK=android/app/out/nxnative-android-$APP.apk
+          cp "$APK" D2N-test.apk
+          {
+            echo "Test build of \`${GITHUB_SHA::7}\` (Mario Kart World only). Installs as **D2N** (over a Banana-Den test build too)."
+            echo
+            echo '```'
+            unzip -l D2N-test.apk | grep -E 'lib/arm64-v8a/|assets/pack/' | awk '{printf "%10d  %s\n", $1, $4}'
+            echo '```'
+          } > notes.md
+          gh release delete test-build --yes --cleanup-tag 2>/dev/null || true
+          gh release create test-build D2N-test.apk --prerelease --title "D2N test build" --notes-file notes.md --target "$GITHUB_SHA"

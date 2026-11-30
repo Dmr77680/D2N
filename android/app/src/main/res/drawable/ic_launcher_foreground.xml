@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+
+    <!-- DEN's three linked dots above and three bars below -->
+    <path android:pathData="M39,31 L54,28.5 L69,31.5" android:fillColor="#00000000" android:strokeColor="#FFC9D6CF" android:strokeWidth="1" />
+    <path android:pathData="M39,31 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" android:fillColor="#FF2EF08A" />
+    <path android:pathData="M54,28.5 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" android:fillColor="#FFB9F34F" />
+    <path android:pathData="M69,31.5 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" android:fillColor="#FF29CDEA" />
+    <path android:pathData="M37,74 L48,74" android:fillColor="#00000000" android:strokeColor="#FF2EF08A" android:strokeWidth="2.2" android:strokeLineCap="round" />
+    <path android:pathData="M50,74 L61,74" android:fillColor="#00000000" android:strokeColor="#FF2FD47F" android:strokeWidth="2.2" android:strokeLineCap="round" />
+    <path android:pathData="M63,74 L74,74" android:fillColor="#00000000" android:strokeColor="#FF29CDEA" android:strokeWidth="2.2" android:strokeLineCap="round" />
+
+    <!-- D2N: rounded stroked letters in DEN's mint and cyan, inside the 66 dp safe circle -->
+    <path android:pathData="M26.5,41 L26.5,65 L32.5,65 Q43.5,65 43.5,53 Q43.5,41 32.5,41 Z" android:fillColor="#00000000" android:strokeColor="#FFB8FFD6" android:strokeWidth="6" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M48.5,46.5 Q49,41 55,41 Q61,41 61,47 Q61,51 56,56 L49,65 L62,65" android:fillColor="#00000000" android:strokeColor="#FF29CDEA" android:strokeWidth="6" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M70,65 L70,41 L82,65 L82,41" android:fillColor="#00000000" android:strokeColor="#FFB8FFD6" android:strokeWidth="6" android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>
