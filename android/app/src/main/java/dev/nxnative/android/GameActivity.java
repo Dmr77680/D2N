@@ -298,7 +298,25 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private static boolean lowRamDevice;
     private void pinTick() {
         if (Native.pinThreads() < 0) return;
+        if (lowRamDevice) chunkAb();
         ui.postDelayed(pinRun, 5000);
+    }
+    /** D2N measurement (8 GB devices): every 60 s the submission parts alternate between the defaults (600 draws) and 250 / 300 draws, live through ctl.txt, one log line
+     *  at each switch: the Retroid Pocket 5 records a frame in ~21 ms, so with smaller parts its GPU starts sooner and the game's wait for the GPU end may shrink. The pace
+     *  lines between two switch lines belong to that phase */
+    private long chunkAb0; private int chunkPhase = -1;
+    private void chunkAb() {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (chunkAb0 == 0) chunkAb0 = now;
+        int ph = (int) (((now - chunkAb0) / 60000) % 2);
+        if (ph == chunkPhase) return;
+        chunkPhase = ph;
+        java.io.File ext = getExternalFilesDir(null);
+        if (ext == null) return;
+        try (java.io.FileWriter w = new java.io.FileWriter(new java.io.File(ext, "ctl.txt"), true)) {
+            w.write(ph == 1 ? "env DM_VK_CHUNK=250\nenv DM_VK_CHUNK_PASS=300\n" : "env DM_VK_CHUNK=\nenv DM_VK_CHUNK_PASS=\n");
+            Native.note("[d2n] chunk A/B: phase " + (ph == 1 ? "B, parts of 250 / 300 draws" : "A, parts of 600 draws (defaults)"));
+        } catch (java.io.IOException e) { Native.note("[d2n] chunk A/B: ctl.txt " + e.getMessage()); }
     }
     /** At the start and when a recreated screen attaches to the running game (attach: the old screen's loops were stopped); one loop, never two */
     private void pinStart() {
@@ -604,7 +622,6 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             // D2N (Retroid Pocket 5, GPU-bound at ~28 fps; kept: GPU 27.5 ms a frame against 32, 28.4 fps, the player is fine without them): the game's mesh draws (water surfaces, fluid, tyre trails, shading-rate writes) skipped instead of drawn
             // through compute: ~85 draws and 11 render passes split a frame. Measured against 1e468c6
             env.add("DM_VK_MESH_EMU=0");
-            env.add("D2N_PIN_AB=60");   // D2N measurement: thread placement on and off every 60 s (nxlaunch.c), to see whether the 3 middle cores squeeze the game's threads
         }
         int ramLevel = lowRam ? 2 : Prefs.ramSaverLevel(this, id);   // 0 off, 1 RAM saver, 2 Strong (the host reads DM_VK_RAM_SAVER=2 for the finest two texture levels left out, a sixth of RAM for the texture cache, one background compile at a time)
         if (ramLevel > 0) { env.add("DM_MEM_FILEBACK=1"); env.add("DM_MEM_FILEBACK_KINDS=shader,texture"); env.add("DM_VK_RAM_SAVER=" + ramLevel); }   // Game settings › RAM saver: texture pools in a file in TMPDIR, the cache folder (vka_mem.c "File-backed pools"); lines of env.txt or the game's own come later and win
