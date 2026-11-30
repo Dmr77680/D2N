@@ -294,6 +294,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
     /** Thread placement (Native.pinThreads): every 5 s, for threads the game and the replay start later; stops when the phone reports no clocks */
     private final Runnable pinRun = this::pinTick;
+    /** D2N: an 8 GB device (Retroid Pocket 5 class): older CPU, no ADPF session, so the fast cores are used without the setting */
+    private static boolean lowRamDevice;
     private void pinTick() {
         if (Native.pinThreads() < 0) return;
         ui.postDelayed(pinRun, 5000);
@@ -301,7 +303,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     /** At the start and when a recreated screen attaches to the running game (attach: the old screen's loops were stopped); one loop, never two */
     private void pinStart() {
         ui.removeCallbacks(pinRun);
-        if (Prefs.pinThreads(this, titleId())) ui.postDelayed(pinRun, 2000);
+        if (Prefs.pinThreads(this, titleId()) || lowRamDevice) ui.postDelayed(pinRun, 2000);
     }
 
     /**
@@ -587,6 +589,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         android.app.ActivityManager.MemoryInfo memInfo = new android.app.ActivityManager.MemoryInfo();
         ((android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(memInfo);
         boolean lowRam = memInfo.totalMem > 0 && memInfo.totalMem < (10L << 30);
+        lowRamDevice = lowRam;
         if (lowRam) env.add("DM_VK_GPL_OPT=0");
         int ramLevel = lowRam ? 2 : Prefs.ramSaverLevel(this, id);   // 0 off, 1 RAM saver, 2 Strong (the host reads DM_VK_RAM_SAVER=2 for the finest two texture levels left out, a sixth of RAM for the texture cache, one background compile at a time)
         if (ramLevel > 0) { env.add("DM_MEM_FILEBACK=1"); env.add("DM_MEM_FILEBACK_KINDS=shader,texture"); env.add("DM_VK_RAM_SAVER=" + ramLevel); }   // Game settings › RAM saver: texture pools in a file in TMPDIR, the cache folder (vka_mem.c "File-backed pools"); lines of env.txt or the game's own come later and win
