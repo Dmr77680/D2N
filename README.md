@@ -7,7 +7,7 @@
 > [!IMPORTANT]
 > ### 💬 Support: DEN Discord only
 >
-> D2N is a **personal, independent** project. All help, questions and bug reports happen on the **[DEN Discord](https://discord.gg/YjdS6wrbUj)** and nowhere else. Please don't ask the Nextendo or Banana Native teams for help with D2N.
+> D2N is a **personal, independent** project. All help, questions and bug reports happen on the **[DEN Discord](https://discord.gg/HDtjKcE8SY)** and nowhere else. Please don't ask the Nextendo or Banana Native teams for help with D2N.
 
 ## 🎯 Goal
 

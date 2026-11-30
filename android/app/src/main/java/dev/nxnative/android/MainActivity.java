@@ -383,7 +383,7 @@ public final class MainActivity extends Activity {
 
     /** The player wiki (its pages are written and kept up to date on the project's site, so the app links to it and keeps no copy) */
     static final String WIKI_URL = "https://github.com/Dmr77680/D2N";   // D2N: the project's page (its README: the goal, setup, Nextendo)
-    static final String DISCORD_URL = "https://discord.gg/YjdS6wrbUj";   // D2N: support is on DEN's Discord only
+    static final String DISCORD_URL = "https://discord.gg/HDtjKcE8SY";   // D2N: support is on DEN's Discord only
     static final String NEXTENDO_URL = "https://nextendo.network";
 
     // ---- Home: the games as one row of artwork tiles, a dock of round buttons under it, and under the dock what is selected (as the console's home screen) ----
