@@ -86,6 +86,7 @@ final class FriendsUi {
         GradientDrawable g = new GradientDrawable();
         g.setShape(GradientDrawable.OVAL);
         g.setColor(status == 2 ? 0xFF2EF08A : status == 1 ? 0xFF29CDEA : 0xFF8A8A92);
+        g.setStroke(Ui.dp(a, 2), Ui.col(a, R.color.bn_tint));
         v.setBackground(g);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(a, 10), Ui.dp(a, 10));
         lp.gravity = Gravity.CENTER_VERTICAL;
@@ -100,7 +101,20 @@ final class FriendsUi {
         int p = Ui.dp(a, 10);
         row.setPadding(p, p, p, p);
         row.setBackground(Ui.round(Ui.col(a, R.color.bn_tint), Ui.dp(a, 12), 0, 0));
-        row.addView(dot(a, f.status));
+        // The friend's Nextendo picture with the status dot at its corner
+        android.widget.FrameLayout pic = new android.widget.FrameLayout(a);
+        android.widget.ImageView img = new android.widget.ImageView(a);
+        img.setImageResource(R.drawable.ic_friends);
+        img.setBackground(Ui.round(Ui.col(a, R.color.bn_card), Ui.dp(a, 999), 0, 0));
+        pic.addView(img, new android.widget.FrameLayout.LayoutParams(Ui.dp(a, 40), Ui.dp(a, 40)));
+        Avatars.into(a, f.pid, img);
+        View dt = dot(a, f.status);
+        android.widget.FrameLayout.LayoutParams dl = new android.widget.FrameLayout.LayoutParams(Ui.dp(a, 12), Ui.dp(a, 12), Gravity.END | Gravity.BOTTOM);
+        dt.setLayoutParams(dl);
+        pic.addView(dt);
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(Ui.dp(a, 40), Ui.dp(a, 40));
+        pl.setMarginEnd(Ui.dp(a, 12));
+        row.addView(pic, pl);
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
         col.addView(Ui.text(a, f.name, 15, R.color.bn_text, 600));
@@ -129,6 +143,11 @@ final class FriendsUi {
     private static View requestRow(Activity a, Friends.Friend f, Runnable refresh) {
         LinearLayout row = Ui.row(a);
         row.setGravity(Gravity.CENTER_VERTICAL);
+        android.widget.ImageView img = new android.widget.ImageView(a);
+        img.setImageResource(R.drawable.ic_friends);
+        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(Ui.dp(a, 32), Ui.dp(a, 32)); il.setMarginEnd(Ui.dp(a, 10));
+        row.addView(img, il);
+        Avatars.into(a, f.pid, img);
         row.addView(Ui.text(a, f.name, 15, R.color.bn_text, 600), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         row.addView(Ui.button(a, Tx.s(R.string.d2n_accept), Ui.Kind.PRIMARY, v -> act(a, "accept", f.pid, refresh)), Ui.wrap());
         LinearLayout.LayoutParams lp = Ui.wrap(); lp.setMarginStart(Ui.dp(a, 6));
