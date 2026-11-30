@@ -11,6 +11,11 @@ on:
     branches: [android]
     paths-ignore: ['**.md', 'docs/**', 'wiki/**', '.forgejo/**']
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version for the app (X.Y.Z); empty for a test build'
+        required: false
+        default: ''
 
 permissions:
   contents: write   # the test build's pre-release (last step)
@@ -86,6 +91,7 @@ jobs:
             -PnxPackStage="$STAGE_WORK/stage" \
             -PnxApp="$APP" -PnxLabel="$LABEL" -PnxGames="$GAMES" \
             -PnxDebugStore="$GITHUB_WORKSPACE/.github/d2n-debug.keystore" \
+            ${{ inputs.version != '' && format('-PnxVersion={0}', inputs.version) || '' }} \
             apk
           ls -la out/
 
