@@ -590,7 +590,13 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         ((android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(memInfo);
         boolean lowRam = memInfo.totalMem > 0 && memInfo.totalMem < (10L << 30);
         lowRamDevice = lowRam;
-        if (lowRam) env.add("DM_VK_GPL_OPT=0");
+        if (lowRam) {
+            env.add("DM_VK_GPL_OPT=0");
+            // D2N, 8 GB (Retroid Pocket 5): Mario Kart World uses ~2 GiB of images, the Strong saver's ceiling is a sixth of RAM (1.28 GiB), so images were dropped and made
+            // again every frame (texture prepare 15-35 ms of a 37 ms recording). A fixed 2.3 GiB stops that churn; the minute-by-minute smaps read (vk-rss) is off: it stalls the frame
+            env.add("DM_VK_IMG_LIMIT_MB=2304");
+            env.add("DM_MEM_RSSLOG=0");
+        }
         int ramLevel = lowRam ? 2 : Prefs.ramSaverLevel(this, id);   // 0 off, 1 RAM saver, 2 Strong (the host reads DM_VK_RAM_SAVER=2 for the finest two texture levels left out, a sixth of RAM for the texture cache, one background compile at a time)
         if (ramLevel > 0) { env.add("DM_MEM_FILEBACK=1"); env.add("DM_MEM_FILEBACK_KINDS=shader,texture"); env.add("DM_VK_RAM_SAVER=" + ramLevel); }   // Game settings › RAM saver: texture pools in a file in TMPDIR, the cache folder (vka_mem.c "File-backed pools"); lines of env.txt or the game's own come later and win
         String padMap = Prefs.padMap(this, id);   // Button mapping (Game settings, Settings): wins over the label swap's A/B for the buttons it names
