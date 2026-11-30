@@ -54,6 +54,8 @@ An app **dedicated to a single game**, Mario Kart World, so it can stay as light
 4. In **Settings**, **Nextendo** section, sign in, then turn on **"Play online on Nextendo"**.
 5. Start the game and go online.
 
+**Settings:** there is nothing to set. D2N picks the right settings for your device by itself when the game starts: full quality on 12 GB devices, a lighter mode on 8 GB devices.
+
 **Tip:** the first time on a course the game freezes for a few seconds while it prepares its graphics. They are kept afterwards, even across updates. Race a few courses offline before playing online: they will be ready.
 
 ## ☕ Support the project
