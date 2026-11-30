@@ -1439,6 +1439,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     @Override protected void onResume() {
         super.onResume();
         GameReturn.homeInRecents(this, false);   // one card in Recents while the game shows: the game's (Home puts its own back when it shows)
+        Friends.presence(this, 2, Friends.MKW);   // D2N: playing Mario Kart World, for the friends lists on Nextendo
         resumedNow = true;   // also before the start: start() can come after the first onResume (the readiness check), and hostSetup() then starts the sensors
         if (!started) return;
         Native.lifecycle(3);
@@ -1448,6 +1449,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private boolean resumedNow;
     @Override protected void onPause() {
         resumedNow = false;
+        Friends.stop(this, false);
         if (started) { Native.motionStop(); if (padMotion != null) padMotion.pause(); Native.lifecycle(0); }
         super.onPause();
     }

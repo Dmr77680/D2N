@@ -482,6 +482,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams up = new LinearLayout.LayoutParams(dp(36), dp(36));
         up.leftMargin = up.rightMargin = dp(3);
         dockRow.addView(userButton, up);
+        dockRow.addView(dockButton(R.drawable.ic_friends, Tx.s(R.string.d2n_friends), false, v -> FriendsUi.show(this)));   // D2N: friends and chat
         dockRow.addView(dockButton(R.drawable.ic_wiki, Tx.s(R.string.d2n_discord), false, v -> openLink(DISCORD_URL)));   // D2N: DEN's Discord, where support is
         settingsButton = dockButton(R.drawable.ic_settings, Tx.s(R.string.home_settings), false, v -> page(true));
         FrameLayout sb = new FrameLayout(this);   // the button with the update dot in its corner
@@ -1104,6 +1105,7 @@ public final class MainActivity extends Activity {
         Ondevice.resume(this);
         Updater.resume(this);   // back from "Install unknown apps" with an update download waiting
         Nextendo.refreshAsync(this);   // Banana-Den: keeps the Nextendo session fresh for the next game
+        Friends.presence(this, 1, "");   // D2N: online on Nextendo while the launcher shows
         ExitWatch.resume(this);
         sampleTick();   // the shader check's cards (the line goes on by itself in the background)
         updateTick();   // a game that ended unexpectedly: "The game stopped unexpectedly", once (and every 2 s while a game runs and Home shows)
@@ -1119,6 +1121,7 @@ public final class MainActivity extends Activity {
     /** The bananas stop while the screen is covered (a game, the self-test, settings) or off */
     @Override protected void onPause() {
         resumed = false;
+        Friends.stop(this, false);   // D2N: Nextendo forgets the presence after 90 s (the game, if it starts, says it is playing)
         UsersUi.commitName(this);
         bananas.setRunning(false);
         Ondevice.pause(this);

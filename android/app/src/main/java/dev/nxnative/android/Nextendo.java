@@ -233,6 +233,40 @@ final class Nextendo {
         e.commit();
     }
 
+    /** The signed-in player's Nextendo id (0 when signed out) */
+    static long pid(Context c) { return p(c).getLong("pid", 0); }
+
+    /** A call to Nextendo's API (path under /api) with the account's access token and an optional JSON body; the answer's text. HttpError on a refused call
+     *  (401: signed out) — Friends.java */
+    static String api(Context c, String method, String path, JSONObject body) throws Exception {
+        String t = accessToken(c);
+        if (t == null || t.isEmpty()) throw new HttpError(401);
+        return json(method, API + path, body == null ? null : body.toString(), t);
+    }
+    static String json(String method, String url, String body, String bearer) throws Exception {
+        HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
+        try {
+            h.setRequestMethod(method);
+            h.setConnectTimeout(10000);
+            h.setReadTimeout(15000);
+            h.setRequestProperty("Accept", "application/json");
+            h.setRequestProperty("User-Agent", "D2N");
+            if (bearer != null) h.setRequestProperty("Authorization", "Bearer " + bearer);
+            if (body != null) {
+                h.setDoOutput(true);
+                h.setRequestProperty("Content-Type", "application/json");
+                byte[] b = body.getBytes(StandardCharsets.UTF_8);
+                h.setFixedLengthStreamingMode(b.length);
+                try (OutputStream o = h.getOutputStream()) { o.write(b); }
+            }
+            int code = h.getResponseCode();
+            if (code / 100 != 2) throw new HttpError(code);
+            try (InputStream in = h.getInputStream()) { return new String(readAll(in), StandardCharsets.UTF_8); }
+        } finally {
+            h.disconnect();
+        }
+    }
+
     // ------------------------------------------------------------------ HTTP
     static final class HttpError extends Exception { final int code; HttpError(int code) { super("HTTP " + code); this.code = code; } }
     private static String get(String url, String bearer) throws Exception { return http("GET", url, null, bearer); }
@@ -244,7 +278,7 @@ final class Nextendo {
             h.setConnectTimeout(15000);
             h.setReadTimeout(20000);
             h.setRequestProperty("Accept", "application/json");
-            h.setRequestProperty("User-Agent", "Banana-DEN");
+            h.setRequestProperty("User-Agent", "D2N");
             if (bearer != null) h.setRequestProperty("Authorization", "Bearer " + bearer);
             if (form != null) {
                 h.setDoOutput(true);

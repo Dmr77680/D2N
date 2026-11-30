@@ -1436,4 +1436,36 @@
     <string name="d2n_nextendo">Nextendo</string>
     <string name="d2n_project">Le projet D2N</string>
     <string name="d2n_project_note">Sa page : le but, l\'installation et les crédits (basé sur Banana Native)</string>
+    <!-- D2N: friends and chat -->
+    <string name="d2n_friends">Amis</string>
+    <string name="d2n_refresh">Actualiser</string>
+    <string name="d2n_add_friend">Ajouter un ami</string>
+    <string name="d2n_close">Fermer</string>
+    <string name="d2n_loading">Chargement…</string>
+    <string name="d2n_friends_sign_in">Connecte-toi à Nextendo dans les Paramètres pour voir tes amis.</string>
+    <string name="d2n_friends_failed">Nextendo n\'a pas répondu. Vérifie ta connexion et réessaie.</string>
+    <string name="d2n_my_code">Ton code ami : %1$s</string>
+    <string name="d2n_requests">Demandes d\'ami (%1$d)</string>
+    <string name="d2n_friends_count">Amis en ligne : %1$d sur %2$d</string>
+    <string name="d2n_no_friends">Pas encore d\'amis : ajoute-en un avec son code ami.</string>
+    <string name="d2n_sent">Demandes envoyées (%1$d)</string>
+    <string name="d2n_playing">En jeu</string>
+    <string name="d2n_playing_game">Joue à %1$s</string>
+    <string name="d2n_online">En ligne</string>
+    <string name="d2n_offline">Hors ligne</string>
+    <string name="d2n_remove_ask">Retirer %1$s de tes amis ?</string>
+    <string name="d2n_remove">Retirer</string>
+    <string name="d2n_accept">Accepter</string>
+    <string name="d2n_decline">Refuser</string>
+    <string name="d2n_add_friend_help">Entre le code ami Nextendo de ton ami.</string>
+    <string name="d2n_send_request">Envoyer la demande</string>
+    <string name="d2n_request_sent">Demande d\'ami envoyée.</string>
+    <string name="d2n_code_unknown">Aucun joueur n\'a ce code ami.</string>
+    <string name="d2n_code_own">C\'est ton propre code ami.</string>
+    <string name="d2n_list_full">La liste d\'amis est pleine (300).</string>
+    <string name="d2n_chat_loading">Chargement des messages…</string>
+    <string name="d2n_chat_hint">Écris un message</string>
+    <string name="d2n_chat_send">Envoyer</string>
+    <string name="d2n_chat_error">Le serveur de discussion n\'a pas répondu.</string>
+    <string name="d2n_chat_empty">Pas encore de message : dis bonjour !</string>
 </resources>
