@@ -18,7 +18,7 @@ on:
         default: ''
 
 permissions:
-  contents: write   # the test build's pre-release (last step)
+  contents: read
 
 concurrency:
   group: build-apk-${{ github.ref }}
@@ -101,21 +101,4 @@ jobs:
           path: android/app/out/nxnative-android-${{ env.APP }}.apk
           if-no-files-found: error
 
-      # A test build of the android branch, as a pre-release that is replaced at each build (tag test-build): a direct download link, no zip.
-      # Its notes list the APK's native libraries, so a build can be checked without downloading it.
-      - name: Publish the test build
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          APK=android/app/out/nxnative-android-$APP.apk
-          cp "$APK" D2N-test.apk
-          {
-            echo "Test build of \`${GITHUB_SHA::7}\` (Mario Kart World only). Installs as **D2N** (over a Banana-Den test build too)."
-            echo
-            echo '```'
-            unzip -l D2N-test.apk | grep -E 'lib/arm64-v8a/|assets/pack/' | awk '{printf "%10d  %s\n", $1, $4}'
-            echo '```'
-          } > notes.md
-          gh release delete test-build --yes --cleanup-tag 2>/dev/null || true
-          gh release create test-build D2N-test.apk --prerelease --title "D2N test build" --notes-file notes.md --target "$GITHUB_SHA"
+      # Test builds are no longer published as a public pre-release: the APK is only the run's artifact (D2N-apk), handed to testers directly.
