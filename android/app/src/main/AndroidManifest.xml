@@ -56,8 +56,8 @@
             android:name=".PlayMkw"
             android:targetActivity=".FrontendLaunch"
             android:label="@string/d2n_mkw_icon_label"
-            android:icon="@mipmap/ic_launcher"
-            android:roundIcon="@mipmap/ic_launcher_round"
+            android:icon="@mipmap/ic_mkw"
+            android:roundIcon="@mipmap/ic_mkw_round"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
