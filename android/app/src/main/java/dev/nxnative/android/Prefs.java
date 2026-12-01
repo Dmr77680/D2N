@@ -697,7 +697,13 @@ final class Prefs {
     /** This build's kind (BuildKind.of on BuildConfig): preview, hotfix, critical, major, or "" for a test build */
     static String buildKind() { return BuildKind.of(BuildConfig.VERSION_NAME, BuildConfig.NX_RELEASE_KIND); }
 
-    private static String buildTag() { return Signer.buildTag(BuildConfig.NX_PLAY, buildId()); }
+    private static String buildTag() {
+        if (BuildConfig.NX_D2N) {   // D2N: "D2N 1.0.2 · android@abc1234" (a release), "D2N test · android@abc1234" (a test build)
+            String v = BuildConfig.VERSION_NAME;
+            return "D2N " + (UpdateCheck.appVersion(v) != null ? v : "test") + " \u00b7 " + buildId();
+        }
+        return Signer.buildTag(BuildConfig.NX_PLAY, buildId());
+    }
 
     /** Game settings › Aspect ratio, for a game whose profile has a variant labelled w:h (Profile.aspectVariant; a native 4:3 mod): the label chosen ("4:3"), null = as
      *  shipped (16:9). GameActivity passes DM_PATCH_VARIANT=<variant> and DM_VK_PICTURE_ASPECT=<label>; the pack holds both versions (pack_android.py rewrite_variants) */

@@ -148,7 +148,7 @@ final class Ui {
             addView(text, fill());
             copy = button(c, Tx.s(R.string.common_copy_details), Kind.QUIET, v -> {
                 android.content.ClipboardManager cm = c.getSystemService(android.content.ClipboardManager.class);
-                if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("Banana Native details", text.getText()));
+                if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText(BuildConfig.NX_D2N ? "D2N details" : "Banana Native details", text.getText()));
                 android.widget.Toast.makeText(c, Tx.s(R.string.common_details_copied), android.widget.Toast.LENGTH_SHORT).show();
             });
             copy.setPadding(dp(c, 4), 0, dp(c, 4), 0);
