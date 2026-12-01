@@ -1061,6 +1061,10 @@ public final class MainActivity extends Activity {
 
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
+        if (i.getLongExtra("chat_pid", 0) > 0 && ChatNotify.gameRunning(this)) {   // D2N: a message notification made before the game started: the chat over the game
+            startActivity(new Intent(this, GameActivity.class).putExtras(i).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return;
+        }
         if (GameReturn.back(this, i)) return;   // the app's icon while a game runs: back to the game, not Home (the icon brought Home's task forward; the game's own task waits behind it)
         fromIntent(i);
     }

@@ -147,7 +147,8 @@ final class ChatNotify {
             NotificationManager nm = c.getSystemService(NotificationManager.class);
             if (nm == null) return;
             nm.createNotificationChannel(new NotificationChannel(CHANNEL, Tx.s(R.string.d2n_chat_notif_channel), NotificationManager.IMPORTANCE_HIGH));
-            Intent open = new Intent(c, MainActivity.class).putExtra("chat_pid", pid).putExtra("chat_name", name)
+            // A game running: its screen opens the chat over the race (the game goes on behind); otherwise the launcher
+            Intent open = new Intent(c, gameRunning(c) ? GameActivity.class : MainActivity.class).putExtra("chat_pid", pid).putExtra("chat_name", name)
                     .setAction("d2n.chat." + pid).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             PendingIntent pi = PendingIntent.getActivity(c, (int) pid, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             Notification n = new Notification.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_launcher_monochrome)
@@ -156,6 +157,17 @@ final class ChatNotify {
                     .setCategory(Notification.CATEGORY_MESSAGE).setAutoCancel(true).setContentIntent(pi).build();
             nm.notify((int) pid, n);
         } catch (Exception ignored) { /* notifications off */ }
+    }
+
+    /** The game's process (":game", GameActivity) is alive */
+    static boolean gameRunning(Context c) {
+        try {
+            android.app.ActivityManager am = c.getSystemService(android.app.ActivityManager.class);
+            if (am == null || am.getRunningAppProcesses() == null) return false;
+            for (android.app.ActivityManager.RunningAppProcessInfo p : am.getRunningAppProcesses())
+                if (p.processName != null && p.processName.endsWith(":game")) return true;
+        } catch (Exception ignored) {}
+        return false;
     }
 
     /** Clears that friend's notification (its chat opened) */

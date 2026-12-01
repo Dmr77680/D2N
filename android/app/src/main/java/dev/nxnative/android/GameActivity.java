@@ -1179,6 +1179,12 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     /** Play on another game while this one runs reaches this activity (singleTask, the same :game process): this game stays, and the user is told to stop it first */
     @Override protected void onNewIntent(android.content.Intent i) {
         super.onNewIntent(i);
+        long chatPid = i.getLongExtra("chat_pid", 0);   // D2N: a message notification's tap during the race: that friend's chat over the game, which goes on behind
+        if (chatPid > 0) {
+            String n = i.getStringExtra("chat_name");
+            Chat.open(this, chatPid, n != null ? n : Tx.s(R.string.d2n_chat_friend), null);
+            return;
+        }
         String want = i.getStringExtra("title_id"), have = getIntent().getStringExtra("title_id");
         if (want == null || want.equals(have)) return;
         otherRunning(i);
