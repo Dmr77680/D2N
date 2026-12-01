@@ -158,6 +158,13 @@ static uint64_t g_pc_lib;   // the library this run's cache file is stamped with
 static vka_pck_stamp g_pck;   // the shaders the file was read with that this library has the same, and the stale estimate (the stamp's; written again with this run's)
 static uint64_t pck_hash_of(void *ctx, uint64_t key) { (void)ctx; return vka_shader_content(key); }
 static VkPipelineCache g_pc; static char g_pc_path[1024], g_pw_path[1100], g_pw_shared[1100]; static uint64_t g_made, g_saved_at, g_save_ns; static double g_create_ms;
+// The graphics pipeline libraries made this run (lib_make). They are what the pipeline cache holds of a linked pipeline (its shaders' compiles), so they count for its saves
+// (save_count) beside the pipelines in g_made. Before 2026-12-01 only g_made did: with DM_VK_GPL_OPT=0 (the 8 GB class) the prewarm threads only make libraries and link,
+// so no save followed their work, and the libraries of a run were written only up to the last pipeline made on the frame path, about 30 s in. A D2N Retroid Pocket 5
+// (Turnip, Adreno 650) compiled 4,300 libraries again in every run (130-260 ms each, 192 s on the prewarm threads over the first 225 s, during the first race), with a
+// cache of 43 MB that never grew past them; with the libraries counted, the first run writes them as they come (every DM_VK_PCACHE_SAVE_S) and the next runs find them
+static uint64_t g_lib_made;
+static uint64_t save_count(void) { return __atomic_load_n(&g_made, __ATOMIC_RELAXED) + __atomic_load_n(&g_lib_made, __ATOMIC_RELAXED); }
 static uint64_t g_ngfx, g_ncs, g_nfail, g_ncs_over, g_create_ns, g_frame_made;   // all pipelines made (frame path, background and prewarm); g_frame_made / g_create_ns: on the frame path only
 static uint64_t g_probe_hit, g_probe_miss, g_probe_miss_ns;          // GPL: the cache-only try before a link (VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT)
 static _Atomic uint64_t g_save_ns_total, g_hy_draws, g_pw_wait_ns;
@@ -262,7 +269,7 @@ static int pc_write_atomic(const char *path, const char *tmp, const void *data, 
 // pipeline lookups waiting for a 17 MB copy once a minute
 static void save_now(void) {
     uint64_t t = now_ns();
-    uint64_t made = __atomic_load_n(&g_made, __ATOMIC_RELAXED);
+    uint64_t made = save_count();
     size_t n = 0; void *d = NULL;
     if (g_pc && g_pc_path[0] && made != g_saved_at) {
         // The cache grows between the size query and the copy while prewarm and optimizer threads add pipelines: the copy then answers VK_INCOMPLETE with a partial
@@ -291,8 +298,8 @@ static void save_now(void) {
     }
     int keys = pw_save();
     uint64_t dt = now_ns() - t; atomic_fetch_add(&g_save_ns_total, dt);
-    if (d || keys > 0) VLOG("pipeline cache: %zu bytes written to %s (%llu pipelines made this run), prewarm list %d keys, %.0f ms (on the saver thread)", n, g_pc_path[0] ? g_pc_path : "(none)",
-                            (unsigned long long)made, keys, dt / 1e6);
+    if (d || keys > 0) VLOG("pipeline cache: %zu bytes written to %s (%llu pipelines and %llu shader libraries made this run), prewarm list %d keys, %.0f ms (on the saver thread)", n,
+                            g_pc_path[0] ? g_pc_path : "(none)", (unsigned long long)__atomic_load_n(&g_made, __ATOMIC_RELAXED), (unsigned long long)__atomic_load_n(&g_lib_made, __ATOMIC_RELAXED), keys, dt / 1e6);
     free(d);
 }
 static void *saver_main(void *a) {
@@ -313,7 +320,7 @@ void vka_pso_save(int force) {
     if (!g_pc) return;
     uint64_t t = now_ns();
     if (force != 1) {
-        if (__atomic_load_n(&g_made, __ATOMIC_RELAXED) == g_saved_at) return;
+        if (save_count() == g_saved_at) return;
         int s = force == 2 ? VKA_ENV("DM_VK_PCACHE_SAVE_SLOW_S", 3) : VKA_ENV("DM_VK_PCACHE_SAVE_S", 20); if (s < 1) s = 1;
         if (t - g_save_ns < (uint64_t)s * 1000000000ull) return;
         g_save_ns = t;
@@ -704,7 +711,7 @@ static VkPipeline lib_make(int kind, const void *key, size_t klen, VkGraphicsPip
     ci->pNext = li.pNext;
     double ms_ = (now_ns() - t0) / 1e6;
     pthread_mutex_lock(&g_mu);
-    if (r) p = VK_NULL_HANDLE; else g_nlib[kind]++;
+    if (r) p = VK_NULL_HANDLE; else { g_nlib[kind]++; __atomic_add_fetch(&g_lib_made, 1, __ATOMIC_RELAXED); }   // (g_lib_made: the cache's saves, save_count)
     g_lib_ms += ms_;
     void **slot = km_slot(&g_lib[kind], key, h);   // (gone if an adaptation emptied the map while it was made: then not kept, as it was made without the adaptation)
     if (slot) *slot = p ? (void *)p : LIB_REFUSED;
