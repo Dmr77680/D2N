@@ -716,6 +716,24 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (placed && drv == null && !custom) m.append(".\n\n").append(Tx.s(R.string.err_gpu_no_placed_maps));
             else if (placed) m.append(".\n\n").append(Tx.s(drv == null ? R.string.err_gpu_driver_black_pick_custom : R.string.err_gpu_driver_black_pick_system, drv == null ? Tx.s(R.string.common_system) : drv.label()));
             else m.append(".\n\n").append(Tx.s(custom ? R.string.err_may_stop_custom_driver : R.string.err_may_stop));
+            // D2N: a CPU without the game's instructions crashes at once whatever the player picks: no Try anyway, no "Don't show again", only Back and Details
+            Readiness.Check cpu = null;
+            for (Readiness.Check c : fails) if ("cpu.atomics".equals(c.fact)) cpu = c;
+            if (cpu != null) {
+                final String det = details(fails, warns, gpu), rep = report;
+                AlertDialog d = new AlertDialog.Builder(this).setTitle(Tx.s(R.string.game_not_ready_for_this_game))
+                        .setMessage(cpu.title + ": " + cpu.message).setCancelable(false)
+                        .setNegativeButton(Tx.s(R.string.common_back), (x, w) -> end())
+                        .setNeutralButton(Tx.s(R.string.game_details), null).create();
+                d.setOnShowListener(x -> d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+                    AlertDialog dd = new AlertDialog.Builder(this).setTitle(Tx.s(R.string.common_readiness_check)).setMessage(det)
+                            .setPositiveButton(Tx.s(R.string.common_close), null).setNeutralButton(Tx.s(R.string.common_copy_report), null).create();
+                    dd.setOnShowListener(y -> dd.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(u -> ReadinessActivity.copy(this, rep)));
+                    dd.show();
+                }));
+                d.show();
+                return;
+            }
             // D2N: the player may have ticked "Don't show this again" on this same notice (the same missing items on the same GPU and driver): straight to Try anyway
             String failSeen = Prefs.of(this).getString(Prefs.gameKey("readiness_fail_seen", id), null);
             if (warnKey(f, fails).equals(failSeen)) { triedAnyway = true; start(); return; }

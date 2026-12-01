@@ -8,6 +8,9 @@ status	playable
 # Memory: plays on the 16 GB phone (14.66 GiB totalMem; earlier builds were stopped there by the low-memory killer about 20 s in, the note), and on the Retroid Pocket 6
 # with 12 GB (11.0 GiB reported; Banana-Den's test device, races online at 30 fps). Under 10 GiB (8 GB devices report about 7.3) the launcher turns on its low-memory
 # setup (GameActivity: RAM saver Strong, no optimized pipelines); 8 GB is not proven yet, so it is degraded, not refused
+# The CPU (D2N): the game's code runs natively and uses the Armv8.1 atomic instructions from its first lines, so a CPU without them (Cortex-A53 / A73 phones) stops at
+# once (SIGILL; a Honor ABR-LX3 with an Adreno 610, 2026-12-01). cpu.atomics: the launcher's /proc/cpuinfo reading (Readiness.cpuAtomics)
+required	cpu.atomics	1	Processor: this phone's CPU is too old for the game, which needs a recent CPU (a Snapdragon 8 Gen 1 or newer is recommended); it cannot be fixed with a setting or a driver
 required	ram_gib	7	Memory: the game needs at least an 8 GB device (7 GiB reported)
 degraded	ram_gib	10	Memory: under 12 GB the game runs in low-memory mode (softer textures, objects that appear a moment later) and Android may still close it in long sessions
 

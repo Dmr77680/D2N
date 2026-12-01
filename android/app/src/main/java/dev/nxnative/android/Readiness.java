@@ -119,7 +119,25 @@ final class Readiness {
         if (vulkan == null && !f.containsKey("unchecked")) f.put("unchecked", "this build's host cannot report the GPU's features");
         f.put("ram_gib", String.format(Locale.ROOT, "%.1f", ramGib));
         f.put("android.sdk", String.valueOf(sdk));
+        f.put("cpu.atomics", cpuAtomics());
         return f;
+    }
+
+    /** D2N: 1 when every core of this phone's CPU has the Armv8.1 atomic instructions (LSE: CAS, LDADD...), 0 when one lacks them, from /proc/cpuinfo's Features lines.
+     *  The game runs natively on the CPU, and its code uses them from its first instructions: a CPU without them (Cortex-A53 / A73 phones) stops at once on SIGILL
+     *  (a Honor ABR-LX3, Adreno 610, crashed at sdk+0x171e04, a CASA, before its first frame). 1 when /proc/cpuinfo cannot be read (nothing is called missing) */
+    static String cpuAtomics() {
+        int lines = 0;
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader("/proc/cpuinfo"))) {
+            for (String l; (l = r.readLine()) != null; ) {
+                if (!l.startsWith("Features")) continue;
+                lines++;
+                if (!(" " + l.substring(l.indexOf(':') + 1).trim() + " ").contains(" atomics ")) return "0";
+            }
+        } catch (Exception e) {
+            return "1";
+        }
+        return "1";
     }
 
     /** Checked: the host's needs, then the game's rows. A degraded row of a fact whose required row failed is left out (one message per missing thing) */
@@ -135,7 +153,7 @@ final class Readiness {
         List<String> failed = new ArrayList<>(), seen = new ArrayList<>();
         for (Req r : all) {
             String have = facts.get(r.fact);
-            boolean vulkan = !r.fact.equals("ram_gib") && !r.fact.startsWith("android.");
+            boolean vulkan = !r.fact.equals("ram_gib") && !r.fact.startsWith("android.") && !r.fact.startsWith("cpu.");
             if (have == null && vulkan && (err != null || unchecked != null)) {   // nothing to compare with: said once
                 if (!seen.contains("error")) {
                     seen.add("error");
@@ -167,7 +185,7 @@ final class Readiness {
                 String msg = (r.required ? Words.s("ready_this_device_lacks_it_this", "This device lacks it; this game needs it. ") : Words.s("ready_missing_this_game_runs_without", "Missing: this game runs without it, with less. "))
                         + (r.why.isEmpty() ? "" : r.why.substring(0, 1).toUpperCase(Locale.ROOT) + r.why.substring(1) + ". ")
                         + "(" + label(r.fact) + " " + shown + ", needs " + r.min + ")";
-                out.add(new Check(r.title, r.required ? Status.FAIL : Status.WARNING, msg, r.fact.equals("ram_gib") ? "memory" : "driver", r.fact));
+                out.add(new Check(r.title, r.required ? Status.FAIL : Status.WARNING, msg, r.fact.equals("ram_gib") ? "memory" : r.fact.startsWith("cpu.") ? null : "driver", r.fact));
             }
         }
         return out;
@@ -245,6 +263,7 @@ final class Readiness {
     private static String label(String fact) {
         if (fact.equals("ram_gib")) return "memory in GiB:";
         if (fact.equals("android.sdk")) return "Android SDK";
+        if (fact.equals("cpu.atomics")) return "CPU atomic instructions:";
         return fact + ":";
     }
 
