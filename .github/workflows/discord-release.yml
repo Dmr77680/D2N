@@ -2,9 +2,16 @@ name: Discord release notification
 
 # When a release is published (not a draft), its notes are posted on the Discord's update channel, as for DEN.
 # Needs the repository secret DISCORD_WEBHOOK: the webhook URL of that channel.
+# A release event runs the workflow file of the release's own commit: a release whose commit predates this file is not announced by itself,
+# so this can also be run by hand (workflow_dispatch) with the release's tag.
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag of a published release to announce (vX.Y.Z)'
+        required: true
 
 permissions:
   contents: read
@@ -20,7 +27,13 @@ jobs:
           NAME: ${{ github.event.release.name }}
           URL: ${{ github.event.release.html_url }}
           BODY: ${{ github.event.release.body }}
+          INPUT_TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          if [ -n "$INPUT_TAG" ]; then
+            r=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/$INPUT_TAG")
+            TAG=$(jq -r .tag_name <<<"$r"); NAME=$(jq -r '.name // ""' <<<"$r"); URL=$(jq -r .html_url <<<"$r"); BODY=$(jq -r '.body // ""' <<<"$r")
+          fi
           if [ -z "$WEBHOOK" ]; then echo "::error::the DISCORD_WEBHOOK secret is missing: add it in Settings > Secrets and variables > Actions"; exit 1; fi
           TITLE="${NAME:-$TAG}"
           case "$TITLE" in D2N*) ;; *) TITLE="D2N $TITLE" ;; esac
