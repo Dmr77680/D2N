@@ -1556,4 +1556,6 @@
     <string name="d2n_widget_description">Mario Kart World with its own picture: a tap starts the game</string>
     <string name="d2n_widget_short">With the game\'s picture, as a widget</string>
     <string name="d2n_widget_how">Your home screen does not let apps add shortcuts, so Mario Kart World comes as a widget with its own picture:\n\n1. Go to your home screen and hold an empty spot.\n2. Tap Widgets.\n3. Find D2N, then hold "Mario Kart World" and drop it on your home screen.\n\nA tap on it starts the game straight away.</string>
+    <string name="d2n_framegen_value">60 fps on screen over the game\'s 30 (Lossless Scaling)</string>
+    <string name="d2n_framegen_no_dll">Needs your own Lossless.dll (Settings › Frame generation)</string>
 </resources>

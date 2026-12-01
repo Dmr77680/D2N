@@ -420,6 +420,16 @@ final class GameSettings {
         }
         if (Prefs.drsGame(id) && !simple)   // the host's dynamic resolution slider: testers only for a game with Resolution presets (Quality is the game's own dynamic resolution)
             speed.add(track(recRows, Recommend.DRS, new Ui.Setting(a, "📏", Tx.s(R.string.common_dynamic_resolution), v -> drs(a, g, again)).value(drsValue(Prefs.drs(a, id))).chevron(a)));
+        // D2N: frame generation on or off before the start (the same switch as Settings › Frame generation and the in-game panel: Lsfg.on), with its state and the DLL
+        if (BuildConfig.NX_LSFG) {
+            boolean dll = Lsfg.find(a) != null;
+            speed.add(new Ui.Setting(a, "✨", Tx.s(R.string.settings_frame_generation), null)
+                    .value(dll ? Tx.s(R.string.d2n_framegen_value) : Tx.s(R.string.d2n_framegen_no_dll))
+                    .toggle(a, Lsfg.on(a), (b, on) -> {
+                        Prefs.of(a).edit().putBoolean("lsfg", on).apply();
+                        if (on && Lsfg.find(a) == null) android.widget.Toast.makeText(a, Tx.s(R.string.d2n_framegen_no_dll), android.widget.Toast.LENGTH_LONG).show();
+                    }));
+        }
         // The ADPF reports against the game's shortest period with any GPU clock floor (DM_VK_ADPF_SPAN_ANY): fixes a game stuck at a low frame rate after a menu on a phone whose
         // system caps the GPU from those reports, at the cost of a higher GPU clock in menus (heat), so off unless the player turns it on
         speed.add(new Ui.Setting(a, "🌡️", Tx.s(R.string.game_keep_gpu_clock_up), null).toggle(a, Prefs.keepGpuUp(a, id), (b, on) -> Prefs.keepGpuUp(a, id, on))
