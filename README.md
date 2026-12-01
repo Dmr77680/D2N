@@ -37,7 +37,7 @@ An app **dedicated to a single game**, Mario Kart World, so it can stay as light
 - Signing in to Nextendo from the app (you sign in in your browser: D2N never sees your password).
 - Matchmaking and full online races.
 - **The game runs at a steady 30 fps**, set by default (the recommended setup). **60 fps on screen comes only from Lossless Scaling frame generation** on top of it (optional, needs your own `Lossless.dll`). Changing the frame rate cap is possible, but unsupported: the game is not made to run above 30 here.
-- Tested on the **Retroid Pocket 6** (Snapdragon 8 Gen 2, 12 GB of RAM) and the **Retroid Pocket 5** (Snapdragon 865, 8 GB of RAM: a lighter mode turns on by itself, close to 30 fps in races, with some water effects and tyre marks hidden).
+- Tested on the **Retroid Pocket 6** (Snapdragon 8 Gen 2, 12 GB of RAM) and the **Retroid Pocket 5** (Snapdragon 865, 8 GB of RAM, at its normal clock speed: a lighter mode turns on by itself, 25-30 fps in most races and the low 20s on the busiest courses, with some water effects and tyre marks hidden).
 
 ## 🔑 Requirements
 
