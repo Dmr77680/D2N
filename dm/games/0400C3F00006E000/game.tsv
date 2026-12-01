@@ -82,3 +82,9 @@ aspect	21:9
 aspect	4:3
 aspect	10:9
 aspect	1:1
+
+# D2N's recommended setup (the launcher applies it until the player picks otherwise, Recommend.java): the game at a steady 30 fps on every phone. Measured
+# 2026-11-30 / 12-01: the Retroid Pocket 6 holds 30 in races and shows 60 with frame generation (Lossless Scaling) on top; with no cap an AYN Thor (Adreno 740,
+# D2N 1.0.0 log) moved between 30 and 60 (about 45 fps in races, the game switching its present interval 2 ↔ 1), an uneven picture. 60 fps on screen comes only
+# from frame generation over the 30 fps game
+recommend	any	fps_cap=30
