@@ -88,3 +88,6 @@ aspect	1:1
 # D2N 1.0.0 log) moved between 30 and 60 (about 45 fps in races, the game switching its present interval 2 ↔ 1), an uneven picture. 60 fps on screen comes only
 # from frame generation over the 30 fps game
 recommend	any	fps_cap=30
+# The GPU driver: the game needs Vulkan 1.3 (readiness.tsv); a phone whose own driver reports less (the Retroid Pocket 5's Qualcomm 891.14: Vulkan 1.1, a black screen
+# with the sound, 2026-11-30) gets Turnip (VkDriverId 18) when one is installed and was checked once (Recommend.resolveDriver); Turnip v27.0.0-R3 runs it (RP5 logs)
+recommend	vk.api<1.3.0	driver=18
