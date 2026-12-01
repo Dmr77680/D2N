@@ -115,7 +115,12 @@ final class Chat {
     }
 
     /** The conversation with one friend: messages every 3 s while it is open, a box to write in */
+    /** The friend whose chat window is open (0: none): ChatNotify leaves that friend's messages to the window */
+    static volatile long openPid;
+
     static void open(Activity a, long pid, String name, Runnable onClose) {
+        openPid = pid;
+        ChatNotify.cancel(a, pid);
         int pad = Ui.dp(a, 16);
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -141,6 +146,7 @@ final class Chat {
 
         final long[] last = {0};
         final boolean[] alive = {true}, busy = {false};
+        final java.util.Set<Long> shownIds = new java.util.HashSet<>();   // the messages this window already shows (a sent one at once: the poll brings it again with its ID)
         Runnable[] poll = new Runnable[1];
         poll[0] = () -> {
             if (!alive[0] || busy[0]) return;
@@ -158,8 +164,9 @@ final class Chat {
                         for (int i = 0; i < m.length(); i++) {
                             JSONObject e = m.optJSONObject(i);
                             if (e == null || e.optLong("id") <= last[0]) continue;
-                            bubble(a, list, e.optString("text"), e.optBoolean("from_me"));
                             newest = Math.max(newest, e.optLong("id"));
+                            if (!shownIds.add(e.optLong("id"))) continue;   // already shown (sent from this window)
+                            bubble(a, list, e.optString("text"), e.optBoolean("from_me"));
                         }
                         if (newest > last[0]) {
                             last[0] = newest;
@@ -183,19 +190,25 @@ final class Chat {
                 Reply r;
                 try { r = request(a, "POST", "/v1/send", new JSONObject().put("to", pid).put("text", text)); } catch (Exception e) { r = new Reply(0, null); }
                 final int code = r.code;
+                final long id = r.json == null ? 0 : r.json.optLong("id");
                 a.runOnUiThread(() -> {
                     status.setText(code / 100 == 2 ? "" : Tx.s(R.string.d2n_chat_error_code, code));
-                    if (code / 100 == 2) bubble(a, list, text, true);   // shown at once; the next poll brings it with its id
+                    if (code / 100 == 2 && (id <= 0 || shownIds.add(id))) bubble(a, list, text, true);   // shown at once, unless the poll already brought it
                     scroll.post(() -> scroll.fullScroll(ScrollView.FOCUS_DOWN));
                 });
             }).start();
         };
         LinearLayout.LayoutParams sl = Ui.wrap(); sl.setMarginStart(Ui.dp(a, 6));
         input.addView(Ui.button(a, Tx.s(R.string.d2n_chat_send), Ui.Kind.PRIMARY, v -> send.run()), sl);
-        box.setOnEditorActionListener((v, id, e) -> { send.run(); return true; });
+        // Send on the keyboard's Send key only once: an Enter key gives a down and an up event (two sends, the duplicate messages)
+        box.setOnEditorActionListener((v, id, e) -> {
+            if (e != null && e.getAction() != android.view.KeyEvent.ACTION_DOWN) return true;
+            send.run();
+            return true;
+        });
         AlertDialog d = new PadFocus.Builder(a).setTitle(name).setView(col)
                 .setNegativeButton(Tx.s(R.string.d2n_close), null).create();
-        d.setOnDismissListener(x -> { alive[0] = false; UI.removeCallbacks(poll[0]); if (onClose != null) onClose.run(); });
+        d.setOnDismissListener(x -> { alive[0] = false; if (openPid == pid) openPid = 0; UI.removeCallbacks(poll[0]); if (onClose != null) onClose.run(); });
         if (d.getWindow() != null) d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         d.show();
         poll[0].run();

@@ -310,6 +310,7 @@ final class SidePanel extends FrameLayout {
         }
         String[] names = Tx.arr(R.array.arr_panel_tabs);
         for (int i = 0; i < TAB_NAMES.length; i++) { int k = i; menuRow(TAB_ICONS[i], names[i], k, () -> showPage(k)); }
+        menuRow(R.drawable.ic_friends, Tx.s(R.string.d2n_friends), -1, () -> { close(); FriendsUi.show(act); });   // D2N: friends and chat without leaving the game
         menuRow(R.drawable.ic_exit, Tx.s(R.string.game_stop_the_game), -1, this::stopDialog);
         paintMenu();
     }

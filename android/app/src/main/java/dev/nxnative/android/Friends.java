@@ -35,6 +35,7 @@ final class Friends {
         read(r.optJSONArray("requests"), l.requests, false);
         read(r.optJSONArray("sent"), l.sent, false);
         l.friends.sort((a, b) -> a.status != b.status ? b.status - a.status : a.name.compareToIgnoreCase(b.name));   // playing, online, then offline; by name
+        ChatNotify.remember(c, l.friends);   // the names on the message notifications
         return l;
     }
 

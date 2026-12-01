@@ -1067,7 +1067,25 @@ public final class MainActivity extends Activity {
 
     /** adb: am start -n dev.nxnative.android/.MainActivity --es game <game folder> [--es pack <pack folder>] [--es save <save folder>] [--ez run true] adds the game without
      *  the pickers (android/TESTING.md); --es add_game <folder or .nup> takes Add game's own path instead (gamePicked: all of a folder's games added, Prepare asked); save is the save folder Folders would pick for it (test runs of a play or release app keep away from the user's saves/<id>) */
+    /** D2N: Android 13+ asks once for the message notifications */
+    private void askNotifications() {
+        if (android.os.Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+        if (Prefs.of(this).getBoolean("d2n_notif_asked", false)) return;
+        Prefs.of(this).edit().putBoolean("d2n_notif_asked", true).apply();
+        requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 0xD2);
+    }
+
+    /** D2N: a message notification's tap: that friend's chat */
+    private void chatFromIntent(Intent i) {
+        long pid = i == null ? 0 : i.getLongExtra("chat_pid", 0);
+        if (pid <= 0) return;
+        String name = i.getStringExtra("chat_name");
+        i.removeExtra("chat_pid");
+        Chat.open(this, pid, name != null ? name : Tx.s(R.string.d2n_chat_friend), null);
+    }
+
     private void fromIntent(Intent i) {
+        chatFromIntent(i);
         i = gated(i);
         if ((settingsPage || settingsGame != null) && (i.hasExtra("game") || i.hasExtra("add_game") || i.hasExtra("ondevice_dump") || i.hasExtra("ondevice_pause"))) page(false);   // these act on Home's cards
         Ondevice.fromIntent(this, i);   // --es ondevice_dump <dump folder> [--ez ondevice_start true] (Ondevice)
@@ -1124,6 +1142,8 @@ public final class MainActivity extends Activity {
         Updater.resume(this);   // back from "Install unknown apps" with an update download waiting
         Nextendo.refreshAsync(this);   // Banana-Den: keeps the Nextendo session fresh for the next game
         Friends.presence(this, 1, "");   // D2N: online on Nextendo while the launcher shows
+        ChatNotify.start(this, false);   // D2N: friends' new messages as notifications
+        askNotifications();
         onlineUi.removeCallbacks(onlinePoll); onlinePoll.run();   // D2N: the players online in the game
         ExitWatch.resume(this);
         sampleTick();   // the shader check's cards (the line goes on by itself in the background)
@@ -1140,6 +1160,7 @@ public final class MainActivity extends Activity {
     /** The bananas stop while the screen is covered (a game, the self-test, settings) or off */
     @Override protected void onPause() {
         resumed = false;
+        ChatNotify.stop(this);
         onlineUi.removeCallbacks(onlinePoll);
         Friends.stop(this, false);   // D2N: Nextendo forgets the presence after 90 s (the game, if it starts, says it is playing)
         UsersUi.commitName(this);

@@ -1471,4 +1471,10 @@
     <string name="d2n_players_online">%1$d joueurs en ligne sur Mario Kart World (Nextendo)</string>
     <string name="d2n_chat_sending">Envoi…</string>
     <string name="d2n_chat_error_code">Le serveur de discussion n\'a pas répondu (%1$d).</string>
+    <string name="d2n_chat_notif_channel">Messages des amis</string>
+    <string name="d2n_chat_notif_title">%1$s</string>
+    <string name="d2n_chat_notif_new">Nouveau message</string>
+    <string name="d2n_chat_notif_many">%1$d nouveaux messages</string>
+    <string name="d2n_chat_friend">Un ami</string>
+    <string name="d2n_chat_toast">💬 %1$s : %2$s</string>
 </resources>
