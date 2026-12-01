@@ -50,6 +50,21 @@
             android:name="${applicationId}.Launch"
             android:targetActivity=".FrontendLaunch"
             android:exported="true" />
+        <!-- D2N: "Mario Kart World" as its own icon in the phone's app list, off until the player turns it on (game page › Storage › More): for home screens that cannot
+             pin an app's shortcut (the Retroid Pocket's); it starts the game straight away (FrontendLaunch) -->
+        <activity-alias
+            android:name=".PlayMkw"
+            android:targetActivity=".FrontendLaunch"
+            android:label="@string/d2n_mkw_icon_label"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <!-- A .nup a file manager opens ("Open with"): its own alias, so the filter never restricts the frontends' one -->
         <activity-alias
             android:name="${applicationId}.Open"

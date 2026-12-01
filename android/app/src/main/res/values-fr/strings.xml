@@ -1477,4 +1477,10 @@
     <string name="d2n_chat_notif_many">%1$d nouveaux messages</string>
     <string name="d2n_chat_friend">Un ami</string>
     <string name="d2n_chat_toast">💬 %1$s : %2$s</string>
+    <string name="d2n_mkw_icon_label">Mario Kart World</string>
+    <string name="d2n_mkw_icon_add">Ajouter une icône du jeu à la liste des applis</string>
+    <string name="d2n_mkw_icon_remove">Retirer l\'icône du jeu de la liste des applis</string>
+    <string name="d2n_mkw_icon_detail">Une icône « Mario Kart World » qui lance directement le jeu ; place-la sur ton écran d\'accueil depuis la liste des applis</string>
+    <string name="d2n_mkw_icon_added">L\'icône « Mario Kart World » est dans ta liste d\'applis : maintiens-la pour la placer sur ton écran d\'accueil.</string>
+    <string name="d2n_mkw_icon_removed">L\'icône du jeu a été retirée de la liste des applis.</string>
 </resources>

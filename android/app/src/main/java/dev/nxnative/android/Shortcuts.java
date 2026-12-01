@@ -33,6 +33,17 @@ final class Shortcuts {
         return new Intent(Intent.ACTION_MAIN).setClassName(c, FrontendLaunch.class.getName()).putExtra("title_id", g.titleId.toUpperCase(Locale.ROOT));
     }
 
+    /** D2N: the "Mario Kart World" icon in the phone's app list (the PlayMkw alias): on, off */
+    static boolean launcherIcon(Context c) {
+        return c.getPackageManager().getComponentEnabledSetting(new android.content.ComponentName(c, c.getPackageName() + ".PlayMkw"))
+                == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
+    }
+    static void launcherIcon(Context c, boolean on) {
+        c.getPackageManager().setComponentEnabledSetting(new android.content.ComponentName(c, c.getPackageName() + ".PlayMkw"),
+                on ? android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED : android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                android.content.pm.PackageManager.DONT_KILL_APP);
+    }
+
     static boolean supported(Context c) {
         ShortcutManager sm = c.getSystemService(ShortcutManager.class);
         return sm != null && sm.isRequestPinShortcutSupported();

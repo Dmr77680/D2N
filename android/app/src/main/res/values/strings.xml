@@ -1552,4 +1552,10 @@
     <string name="d2n_chat_notif_many">%1$d new messages</string>
     <string name="d2n_chat_friend">A friend</string>
     <string name="d2n_chat_toast">💬 %1$s: %2$s</string>
+    <string name="d2n_mkw_icon_label">Mario Kart World</string>
+    <string name="d2n_mkw_icon_add">Add a game icon to the app list</string>
+    <string name="d2n_mkw_icon_remove">Remove the game icon from the app list</string>
+    <string name="d2n_mkw_icon_detail">A "Mario Kart World" icon that starts the game straight away; put it on your home screen from the app list</string>
+    <string name="d2n_mkw_icon_added">The "Mario Kart World" icon is in your app list: hold it to put it on your home screen.</string>
+    <string name="d2n_mkw_icon_removed">The game icon was removed from the app list.</string>
 </resources>
