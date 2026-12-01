@@ -570,6 +570,10 @@ final class Prefs {
      */
     static boolean keepGpuUp(Context c, String titleId) { return of(c).getBoolean(gameKey("vk_adpf_span_any", titleId), false); }
     static void keepGpuUp(Context c, String titleId, boolean on) { of(c).edit().putBoolean(gameKey("vk_adpf_span_any", titleId), on).commit(); }
+    /** D2N: Game settings › Performance › GPU at full speed. On: the GPU clock floor as the host sets it (DM_VK_GPU_FLOOR, the highest clock while a frame's work runs); off:
+     *  DM_VK_GPU_FLOOR=0, the phone's own governor picks the clock. On by default, off on an overclocked Adreno (GpuClock.overclock) */
+    static boolean gpuFull(Context c, String titleId) { return of(c).getBoolean(gameKey("gpu_full", titleId), GpuClock.overclock() == null); }
+    static void gpuFull(Context c, String titleId, boolean on) { of(c).edit().putBoolean(gameKey("gpu_full", titleId), on).commit(); }
     /** Game settings › Fast FP16 shader math (TU_DEBUG=fp16, FD_MESA_DEBUG=fp16: Mesa reads them, the host reads no DM_ switch): native 16-bit half-precision ALU instructions on Turnip. Off by default */
     static boolean fp16(Context c, String titleId) { return of(c).getBoolean(gameKey("vk_fp16", titleId), false); }
     static void fp16(Context c, String titleId, boolean on) { of(c).edit().putBoolean(gameKey("vk_fp16", titleId), on).commit(); }

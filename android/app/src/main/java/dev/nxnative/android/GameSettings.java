@@ -430,6 +430,9 @@ final class GameSettings {
                         if (on && Lsfg.find(a) == null) android.widget.Toast.makeText(a, Tx.s(R.string.d2n_framegen_no_dll), android.widget.Toast.LENGTH_LONG).show();
                     }));
         }
+        // D2N: the GPU clock floor on or off (off: DM_VK_GPU_FLOOR=0, the phone's governor); off by default on an overclocked Adreno (Prefs.gpuFull, GpuClock)
+        speed.add(new Ui.Setting(a, "⚡", Tx.s(R.string.d2n_gpu_full), null).toggle(a, Prefs.gpuFull(a, id), (b, on) -> Prefs.gpuFull(a, id, on))
+                .says(Tx.s(R.string.d2n_gpu_full_on), Tx.s(R.string.d2n_gpu_full_off)));
         // The ADPF reports against the game's shortest period with any GPU clock floor (DM_VK_ADPF_SPAN_ANY): fixes a game stuck at a low frame rate after a menu on a phone whose
         // system caps the GPU from those reports, at the cost of a higher GPU clock in menus (heat), so off unless the player turns it on
         speed.add(new Ui.Setting(a, "🌡️", Tx.s(R.string.game_keep_gpu_clock_up), null).toggle(a, Prefs.keepGpuUp(a, id), (b, on) -> Prefs.keepGpuUp(a, id, on))

@@ -516,6 +516,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private final List<String> unknownNotes = new ArrayList<>();
     private List<String> advNotes = new ArrayList<>();   // the [adv] log lines: every override in effect and where it came from (AdvancedSettings.notes)
     private String shapeNote;   // Aspect ratio › Screen shape: the window it read and the shape passed, for the log
+    private String clockNote;   // D2N: GPU at full speed and the overclock found (GpuClock), for the log
     private int readinessEnv;   // the lines the readiness check ran with (readinessHold), for the log
 
     /** Where a user line with this key came from, for the [RED] line: the last of env.txt, the game's settings, env-<id>.txt that has it */
@@ -604,11 +605,18 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             // D2N (Retroid Pocket 5, GPU-bound at ~28 fps; kept: GPU 27.5 ms a frame against 32, 28.4 fps, the player is fine without them): the game's mesh draws (water surfaces, fluid, tyre trails, shading-rate writes) skipped instead of drawn
             // through compute: ~85 draws and 11 render passes split a frame. Measured against 1e468c6
             env.add("DM_VK_MESH_EMU=0");
-            // D2N (Retroid Pocket 5, 2026-12-01: the console restarted itself after 5 min of races, frame generation on, no crash in the log): the GPU clock floor held the
-            // highest clock the whole time (KGSL 100 %). It now follows the need (steps of 25 % against the frame's span): the same clock when the GPU is short of time,
-            // less power and heat in the lighter scenes and the menus
+            // D2N (v1.0.8): the GPU clock floor follows the need (steps of 25 % against the frame's span). It lowers the floor only where frames are well under the target
+            // period (33.3 ms with the 30 fps cap) and only on a GMU-DCVS Adreno; on the Retroid Pocket 5 (host DCVS: highest or nothing, frames of 40-60 ms) it stays at the
+            // highest clock, so it did not stop that console's restarts: the GPU at full speed switch below does (GpuClock)
             env.add("DM_VK_GPU_FLOOR_AUTO=1");
         }
+        // D2N: Game settings › Performance › GPU at full speed (Prefs.gpuFull). Off: no GPU clock floor (DM_VK_GPU_FLOOR=0), the phone's own governor picks the clock, as for
+        // any other game. Off by default on an overclocked Adreno (GpuClock.overclock: a Retroid Pocket 5 at 905 MHz, rated 587, restarted twice in an evening with the floor
+        // holding 905 the whole game), on elsewhere (the floor as before). An env.txt line of the player's comes later and wins
+        boolean gpuFull = Prefs.gpuFull(this, id);
+        if (!gpuFull) env.add("DM_VK_GPU_FLOOR=0");
+        String overclock = GpuClock.overclock();
+        clockNote = "[nxlaunch] GPU at full speed: " + (gpuFull ? "on" : "off (DM_VK_GPU_FLOOR=0)") + (overclock != null ? "; overclocked GPU: " + overclock : "");
         int ramLevel = lowRam ? 2 : Prefs.ramSaverLevel(this, id);   // 0 off, 1 RAM saver, 2 Strong (the host reads DM_VK_RAM_SAVER=2 for the finest two texture levels left out, a sixth of RAM for the texture cache, one background compile at a time)
         if (ramLevel > 0) { env.add("DM_MEM_FILEBACK=1"); env.add("DM_MEM_FILEBACK_KINDS=shader,texture"); env.add("DM_VK_RAM_SAVER=" + ramLevel); }   // Game settings › RAM saver: texture pools in a file in TMPDIR, the cache folder (vka_mem.c "File-backed pools"); lines of env.txt or the game's own come later and win
         String padMap = Prefs.padMap(this, id);   // Button mapping (Game settings, Settings): wins over the label swap's A/B for the buttons it names
@@ -996,6 +1004,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             Native.note(Recommend.logLine(Prefs.recStates(this, id)));   // each recommended setting with its value and source (yours / recommended / default); env.txt lines come later and win
             if (resNote != null) Native.note(resNote);
             if (shapeNote != null) Native.note(shapeNote);
+            if (clockNote != null) Native.note(clockNote);
             for (String n : advNotes) Native.note(n);
             if (sceneNote != null) Native.note(sceneNote);
             input = Native.hasInput();

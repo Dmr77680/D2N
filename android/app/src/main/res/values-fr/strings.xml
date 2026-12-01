@@ -1483,4 +1483,7 @@
     <string name="d2n_widget_how">Ton écran d\'accueil ne permet pas aux applis d\'ajouter des raccourcis : Mario Kart World s\'ajoute donc en widget, avec sa propre image :\n\n1. Va sur ton écran d\'accueil et maintiens ton doigt sur un espace vide.\n2. Appuie sur Widgets.\n3. Trouve D2N, puis maintiens « Mario Kart World » et dépose-le sur ton écran d\'accueil.\n\nUn appui dessus lance directement le jeu.</string>
     <string name="d2n_framegen_value">60 fps à l\'écran par-dessus les 30 du jeu (Lossless Scaling)</string>
     <string name="d2n_framegen_no_dll">Nécessite ton propre Lossless.dll (Réglages › Génération d\'images)</string>
+    <string name="d2n_gpu_full">GPU à pleine vitesse</string>
+    <string name="d2n_gpu_full_on">Le GPU à sa fréquence maximale pendant le jeu : images plus régulières, plus de chaleur. À couper si la console redémarre toute seule</string>
+    <string name="d2n_gpu_full_off">La console choisit elle-même la fréquence du GPU : plus frais, et plus sûr avec un GPU overclocké ; peut coûter quelques images</string>
 </resources>
