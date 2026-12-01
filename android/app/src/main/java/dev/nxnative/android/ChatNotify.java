@@ -93,6 +93,8 @@ final class ChatNotify {
         try { return new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)); } catch (Exception e) { return new JSONObject(); }
     }
 
+    private static long namesFetched;
+
     /** One check (blocking): every friend with a message newer than the one already notified gets a notification (and, in the game, a short on-screen message) */
     static synchronized void check(Context c, Activity game) {
         if (Nextendo.pid(c) <= 0) return;
@@ -113,6 +115,10 @@ final class ChatNotify {
             try { seen.put(key, last); } catch (Exception ignored) {}
             changed = true;
             if (pid == Chat.openPid) continue;   // that chat is open: its window shows it
+            if (!names.has(key) && System.currentTimeMillis() - namesFetched > 60000) {   // a friend whose name is not known yet: the friends list asked again (it writes the names)
+                namesFetched = System.currentTimeMillis();
+                try { Friends.fetch(c); names = read(namesFile(c)); } catch (Exception ignored) {}
+            }
             String name = names.optString(key, Tx.s(R.string.d2n_chat_friend));
             String text = lastText(c, pid, before);
             notify(c, pid, name, text != null ? text : count > 1 ? Tx.s(R.string.d2n_chat_notif_many, count) : Tx.s(R.string.d2n_chat_notif_new));
