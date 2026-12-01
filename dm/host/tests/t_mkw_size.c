@@ -45,7 +45,8 @@ static void cases(void) {
     run(0x100000500ull, 720, PACK(1280, 720), &a, &b, &c); assert(a == 0x100000500ull && b == 720 && c == PACK(1280, 720));   // a width over 16 bits: left alone
 }
 
-// The display manager (x19) with its mode table: mode 1's +0x44 holds the game's pick and takes the graphics size; one that holds another size is left alone
+// The display manager (x19) with its mode table: the gate reads it (the log) and never writes the mode entry's size (+0x44), whatever the graphics size (1.0.12 did, and the
+// Retroid Pocket 5 restarted); only the registers change, as without the table
 static void entry(void) {
     setup(MKW_MAIN_BUILD);
     static _Alignas(16) unsigned char dm[0x400];
@@ -53,24 +54,18 @@ static void entry(void) {
     dm[M_INDEX] = 1;
     uint64_t e1 = (uintptr_t)dm + T_TABLE + T_STRIDE, pick = PACK(1280, 720), v;
     memcpy((void *)(uintptr_t)(e1 + E_FIXED), &pick, 8);
+    unsigned char before[sizeof dm]; memcpy(before, dm, sizeof dm);
     uint64_t r[100];
     memset(r, 0, sizeof r);
     r[8] = 1280; r[10] = 720; r[11] = pick; r[19] = (uintptr_t)dm;
     g_w = 960; g_h = 540;
     callbacks[OBS_MKW_SIZE](r, 0);
     memcpy(&v, (void *)(uintptr_t)(e1 + E_FIXED), 8);
-    assert(r[11] == PACK(960, 540) && v == PACK(960, 540));
-    uint64_t other = PACK(1600, 900);
-    memcpy((void *)(uintptr_t)(e1 + E_FIXED), &other, 8);
+    assert(r[11] == PACK(960, 540) && v == pick && !memcmp(before, dm, sizeof dm));   // the object untouched
+    g_w = g_h = 0;
     r[8] = 1280; r[10] = 720; r[11] = pick;
     callbacks[OBS_MKW_SIZE](r, 0);
-    memcpy(&v, (void *)(uintptr_t)(e1 + E_FIXED), 8);
-    assert(r[11] == PACK(960, 540) && v == other);
-    g_w = g_h = 0; memcpy((void *)(uintptr_t)(e1 + E_FIXED), &pick, 8);
-    r[8] = 1280; r[10] = 720; r[11] = pick;
-    callbacks[OBS_MKW_SIZE](r, 0);
-    memcpy(&v, (void *)(uintptr_t)(e1 + E_FIXED), 8);
-    assert(r[11] == pick && v == pick);   // no graphics size: nothing written
+    assert(r[11] == pick && !memcmp(before, dm, sizeof dm));   // no graphics size: nothing written anywhere
 }
 
 static void other_build(void) {
@@ -90,7 +85,7 @@ static void in_child(void (*fn)(void), const char *what) {
 int main(void) {
     assert(callbacks[OBS_MKW_SIZE]);
     in_child(cases, "main 1.8.0: sizes below the game's pick written, others kept");
-    in_child(entry, "the mode entry's size (+0x44) written only when it holds the game's pick");
+    in_child(entry, "the display manager object is never written");
     in_child(other_build, "another main build: nothing written");
     printf("t_mkw_size: OK\n");
     return 0;

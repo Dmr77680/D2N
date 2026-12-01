@@ -17,9 +17,11 @@
 // Phone, 2026-12-01 (Retroid Pocket 5, D2N 1.0.11): the gate ran (1706x960 and 1280x720 -> 960x540) but the scenes stayed 1280x720: the window crop that followed was the
 // game's size, and so were the targets made in between (1704x960, then 1280x720). With bit 18 of this+8 set (as there), main+0x471c5c takes the crop from the mode's entry,
 // at +0x44 of entry [this+0x25f] (the mode index the update stored at main+0x47196c), not from this+0x10, and the size-change listeners the update calls at main+0x471a38
-// made their targets of the same size. That entry field held the very size the update had just computed (1706x960, 1280x720), so the gate now also writes the graphics
-// size there, only when the field holds exactly the game's pick (else it is left alone, logged). The first calls log the table (each entry's base, its +0x44 size and its
-// factors) and the update's flags, for what is still open: who writes that field, and whether the targets follow it.
+// made their targets of the same size. That entry field held the very size the update had just computed (1706x960, 1280x720). D2N 1.0.12 wrote the graphics size there
+// too (only when it held exactly the game's pick): the Retroid Pocket 5 restarted during the first session with it (2026-12-02, no log of that run). Withdrawn in 1.0.13:
+// the gate writes only the registers again, and the profile no longer offers 960x540, so nothing calls for a smaller size unless env.txt sets DM_GRAPHICS_SIZE. Open (not
+// to be tried on a phone before it is understood): which of the game's sizes its targets, viewports and passes take, so that one change moves all of them together. The first
+// calls of every run log the table (each entry's base, its +0x44 size and its factors) and the update's flags, read only, for that analysis.
 #include "hle.h"
 #include "dm.h"
 #include <stdatomic.h>
@@ -33,7 +35,6 @@ static _Atomic uint64_t g_logged;      // the last game size and result logged (
 static _Atomic int g_dumps;            // table dumps logged (the first few calls)
 
 static uint32_t rd32(uint64_t a) { uint32_t v; memcpy(&v, (const void *)(uintptr_t)a, 4); return v; }
-static uint64_t rd64(uint64_t a) { uint64_t v; memcpy(&v, (const void *)(uintptr_t)a, 8); return v; }
 static float rdf(uint64_t a) { float v; memcpy(&v, (const void *)(uintptr_t)a, 4); return v; }
 
 // The update's state and its table of modes, for the log (the first calls only)
@@ -64,9 +65,12 @@ static int build_ok(void) {
 
 static void mkw_size_gate(uint64_t *r, int param) {
     (void)param;
+    if (!build_ok()) return;
+    uint64_t self = r[19];
+    if (self && !(self & 7)) dump(self, *(const uint8_t *)(uintptr_t)(self + M_INDEX));   // read only, the first calls of a run
     int w, h;
     dm_graphics_size(&w, &h);
-    if (!w || !h || !build_ok()) return;
+    if (!w || !h) return;
     uint64_t gw = r[8], gh = r[10];
     if (gw > 0xffff || gh > 0xffff || r[11] != (gw | gh << 32)) return;   // not the site's registers: nothing written
     int smaller = (uint64_t)w < gw && (uint64_t)h < gh;
@@ -75,23 +79,10 @@ static void mkw_size_gate(uint64_t *r, int param) {
         if (smaller) LOG("mkw size: scene %llux%llu -> %dx%d (graphics size)", (unsigned long long)gw, (unsigned long long)gh, w, h);
         else LOG("mkw size: scene %llux%llu kept (graphics size %dx%d is not smaller)", (unsigned long long)gw, (unsigned long long)gh, w, h);
     }
-    uint64_t self = r[19], ent = 0;
-    unsigned idx = 0;
-    if (self && !(self & 7)) {
-        idx = *(const uint8_t *)(uintptr_t)(self + M_INDEX);
-        if (idx < NENT) ent = self + T_TABLE + (uint64_t)idx * T_STRIDE;
-        dump(self, idx);
-    }
     if (!smaller) return;
-    uint64_t pick = gw | gh << 32, want = (uint64_t)(uint32_t)w | (uint64_t)(uint32_t)h << 32;
     r[8] = (uint32_t)w;   // w8 and w10 (32-bit values: the upper halves clear), the class's inputs
     r[10] = (uint32_t)h;
-    r[11] = want;   // x11, what the store writes to this+0x10
-    if (!ent) { LOG("[RED] mkw size: no mode entry (display manager %#llx, mode %u): only this+0x10 changed", (unsigned long long)self, idx); return; }
-    uint64_t fixed = rd64(ent + E_FIXED);
-    if (fixed == pick) { memcpy((void *)(uintptr_t)(ent + E_FIXED), &want, 8); LOG("mkw size: mode %u's size (+0x44) %llux%llu -> %dx%d", idx, (unsigned long long)gw, (unsigned long long)gh, w, h); }
-    else if (fixed != want) LOG("[RED] mkw size: mode %u's +0x44 holds %ux%u, not the game's pick %llux%llu: left alone", idx, (unsigned)(fixed & 0xffffffff), (unsigned)(fixed >> 32),
-                                (unsigned long long)gw, (unsigned long long)gh);
+    r[11] = (uint64_t)(uint32_t)w | (uint64_t)(uint32_t)h << 32;   // x11, what the store writes to this+0x10 (the mode entry's +0x44 is left as it is: see the top)
 }
 
 __attribute__((constructor)) static void mkw_size_attach(void) { gate_obs_set(OBS_MKW_SIZE, mkw_size_gate); }
