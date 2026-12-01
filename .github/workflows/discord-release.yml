@@ -1,0 +1,32 @@
+name: Discord release notification
+
+# When a release is published (not a draft), its notes are posted on the Discord's update channel, as for DEN.
+# Needs the repository secret DISCORD_WEBHOOK: the webhook URL of that channel.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send release to Discord
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          TAG: ${{ github.event.release.tag_name }}
+          NAME: ${{ github.event.release.name }}
+          URL: ${{ github.event.release.html_url }}
+          BODY: ${{ github.event.release.body }}
+        run: |
+          if [ -z "$WEBHOOK" ]; then echo "::error::the DISCORD_WEBHOOK secret is missing: add it in Settings > Secrets and variables > Actions"; exit 1; fi
+          TITLE="${NAME:-$TAG}"
+          case "$TITLE" in D2N*) ;; *) TITLE="D2N $TITLE" ;; esac
+          jq -n \
+            --arg title "🚀 $TITLE" \
+            --arg url "$URL" \
+            --arg body "$BODY" \
+            '{embeds:[{title:$title,url:$url,description:($body|.[0:3500]),color:3076234}]}' \
+          | curl -sS -f -H "Content-Type: application/json" -d @- "$WEBHOOK"
