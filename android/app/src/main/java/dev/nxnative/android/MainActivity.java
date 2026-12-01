@@ -1935,14 +1935,9 @@ public final class MainActivity extends Activity {
         LinearLayout more = Ui.add(content, Ui.listCard(this), 6);
         if (noProfile == null && Shortcuts.supported(this))
             more.addView(new Ui.Setting(this, "🏠", Tx.s(R.string.home_add_to_home_screen), v -> Shortcuts.pin(this, g)).value(Tx.s(R.string.home_a_shortcut_that_starts_this)).chevron(this).view);
-        if (noProfile == null && "0400C3F00006E000".equalsIgnoreCase(g.titleId)) {   // D2N: its own icon in the app list, for home screens that cannot pin a shortcut
-            boolean on = Shortcuts.launcherIcon(this);
-            more.addView(new Ui.Setting(this, "📱", Tx.s(on ? R.string.d2n_mkw_icon_remove : R.string.d2n_mkw_icon_add), v -> {
-                Shortcuts.launcherIcon(this, !on);
-                Toast.makeText(this, Tx.s(on ? R.string.d2n_mkw_icon_removed : R.string.d2n_mkw_icon_added), Toast.LENGTH_LONG).show();
-
-            }).value(Tx.s(R.string.d2n_mkw_icon_detail)).chevron(this).view);
-        }
+        if (noProfile == null && !Shortcuts.supported(this) && GameWidget.MKW.equalsIgnoreCase(g.titleId))   // D2N: this home screen cannot pin a shortcut: the widget, with the game's picture
+            more.addView(new Ui.Setting(this, "🏠", Tx.s(R.string.home_add_to_home_screen), v -> new AlertDialog.Builder(this).setTitle(Tx.s(R.string.home_add_to_home_screen))
+                    .setMessage(Tx.s(R.string.d2n_widget_how)).setPositiveButton(android.R.string.ok, null).show()).value(Tx.s(R.string.d2n_widget_short)).chevron(this).view);
         more.addView(new Ui.Setting(this, "📨", Tx.s(R.string.common_share_log), v -> shareLog(g.titleId)).value(Tx.s(R.string.home_this_game_s_newest_log)).chevron(this).view);
         String lp = Pack.libraryProblem(new File(g.packDir), g.titleId);
         File save = Folders.save(this, g);

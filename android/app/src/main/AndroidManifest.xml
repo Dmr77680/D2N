@@ -50,21 +50,6 @@
             android:name="${applicationId}.Launch"
             android:targetActivity=".FrontendLaunch"
             android:exported="true" />
-        <!-- D2N: "Mario Kart World" as its own icon in the phone's app list, off until the player turns it on (game page › Storage › More): for home screens that cannot
-             pin an app's shortcut (the Retroid Pocket's); it starts the game straight away (FrontendLaunch) -->
-        <activity-alias
-            android:name=".PlayMkw"
-            android:targetActivity=".FrontendLaunch"
-            android:label="@string/d2n_mkw_icon_label"
-            android:icon="@mipmap/ic_mkw"
-            android:roundIcon="@mipmap/ic_mkw_round"
-            android:enabled="false"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
         <!-- A .nup a file manager opens ("Open with"): its own alias, so the filter never restricts the frontends' one -->
         <activity-alias
             android:name="${applicationId}.Open"
@@ -121,6 +106,16 @@
             android:exported="false"
             android:grantUriPermissions="true" />
         <!-- Banana-Den: keeps the process up while the Nextendo sign-in page is in the browser (NextendoService); FOREGROUND_SERVICE permissions: src/ondevice/AndroidManifest.xml -->
+        <!-- D2N: Mario Kart World on the home screen with its own picture (GameWidget) -->
+        <receiver
+            android:name=".GameWidget"
+            android:label="@string/d2n_mkw_icon_label"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/d2n_game_widget_info" />
+        </receiver>
         <!-- D2N: friends' new messages with the app closed, every 15 minutes (ChatNotify.Job) -->
         <service
             android:name=".ChatNotify$Job"

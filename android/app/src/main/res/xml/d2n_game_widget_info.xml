@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- D2N: Mario Kart World on the home screen with its own picture (GameWidget), for home screens that cannot pin an app's shortcut -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="40dp"
+    android:minHeight="40dp"
+    android:targetCellWidth="1"
+    android:targetCellHeight="1"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/d2n_game_widget"
+    android:previewLayout="@layout/d2n_game_widget"
+    android:description="@string/d2n_widget_description" />

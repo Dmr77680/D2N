@@ -1553,9 +1553,7 @@
     <string name="d2n_chat_friend">A friend</string>
     <string name="d2n_chat_toast">💬 %1$s: %2$s</string>
     <string name="d2n_mkw_icon_label">Mario Kart World</string>
-    <string name="d2n_mkw_icon_add">Add a game icon to the app list</string>
-    <string name="d2n_mkw_icon_remove">Remove the game icon from the app list</string>
-    <string name="d2n_mkw_icon_detail">A "Mario Kart World" icon that starts the game straight away; put it on your home screen from the app list</string>
-    <string name="d2n_mkw_icon_added">The "Mario Kart World" icon is in your app list: hold it to put it on your home screen.</string>
-    <string name="d2n_mkw_icon_removed">The game icon was removed from the app list.</string>
+    <string name="d2n_widget_description">Mario Kart World with its own picture: a tap starts the game</string>
+    <string name="d2n_widget_short">With the game\'s picture, as a widget</string>
+    <string name="d2n_widget_how">Your home screen does not let apps add shortcuts, so Mario Kart World comes as a widget with its own picture:\n\n1. Go to your home screen and hold an empty spot.\n2. Tap Widgets.\n3. Find D2N, then hold "Mario Kart World" and drop it on your home screen.\n\nA tap on it starts the game straight away.</string>
 </resources>

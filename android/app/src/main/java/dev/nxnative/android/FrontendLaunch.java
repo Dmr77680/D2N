@@ -26,9 +26,6 @@ public final class FrontendLaunch extends Activity {
         super.onCreate(saved);
         if (saved != null) { finish(); return; }   // recreated after it handed the game on
         Intent i = getIntent();
-        // D2N: the "Mario Kart World" icon in the phone's app list (the PlayMkw alias, Shortcuts.launcherIcon): the game straight away
-        if (i.getComponent() != null && i.getComponent().getClassName().endsWith(".PlayMkw") && i.getStringExtra("title_id") == null)
-            i.putExtra("title_id", "0400C3F00006E000");
         String tid = Frontend.titleId(i.getStringExtra("title_id"));
         Game pg = tid == null ? pickedGame(i) : null;   // a .nup used where it is, named by its document or by a path the app cannot open
         if (pg != null) { byGame(pg); return; }
