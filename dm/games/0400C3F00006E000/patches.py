@@ -6,6 +6,9 @@
 # DM_VK_PICTURE_ASPECT to a shape other than 16:9. Every original word is position independent and checked by the rewriter. Sites and idea: adriadam10's mkw-recomp (MIT),
 # recomp/patches-mkw-180.txt `aspect` set, found again by disassembly of this build (its bl / ldp sites move to the instruction before or after, a gate cannot relocate a branch)
 _MKW_WIDE = 33   # OBS_MKW_WIDE in dm/host/dm.h
+# 1.8.0 main: the scenes drawn below what the graphics scales give (Game settings > Resolution 960x540; dm/host/android/mkw_size.c). One observation gate on the store of the size
+# the display manager just computed (w8 width, w10 height, x11 both); the callback does nothing unless the launcher set DM_GRAPHICS_SIZE smaller than the game's pick
+_MKW_SIZE = 41   # OBS_MKW_SIZE in dm/host/dm.h
 OBS = {
   'd00e4f399e411d0613aa8d26b1c02fef': [
     (0x8a6d8, _MKW_WIDE | 8 << 8, 'bd00b100', 'layer camera aspect store (str s0,[x8,#0xb0], the viewport width over height); x8 the sead::PerspectiveProjection, s0 widened before the store'),
@@ -13,6 +16,7 @@ OBS = {
     (0x17f3c1c, _MKW_WIDE | 1 << 13, 'bd00df20', 'nn::ui2d draw constant-buffer setup, before its bl to DrawInfo\'s projection getter (main+0x17ed900); x0 pointed at a scaled copy of the 16:9 projection'),
     (0x1805f18, _MKW_WIDE | 2 << 13, 'a90d22c8', 'nn::ui2d text setup, before its bl to the same getter; x0 pointed at a scaled copy, pane in x21'),
     (0x17f5088, _MKW_WIDE | 3 << 13, '4f809027', 'view-projection product made on the CPU, after ldp q0,q4,[x21,#0x10]; q0 (x row) or q4 (y row) scaled'),
+    (0x4719a0, _MKW_SIZE, 'f9000a6b', 'display manager: str x11,[x19,#0x10], the scenes\' size just computed (w8 width, w10 height, x11 both; the class and the window crop follow it)'),
   ],
 }
 
@@ -21,4 +25,7 @@ BINDING = [
     {'what': 'camera aspect and 2D layer: the 3D cameras and the UI follow the picture shape (Game settings > Aspect ratio)', 'now': 'build', 'goal': 'game', 'purpose': 'rendering',
      'why': 'sead::PerspectiveProjection and nn::ui2d::DrawInfo are the same in every title of this engine, but the five sites are fixed addresses of this build',
      'blocked': 'one build on hand; the aspect store and the getter calls could be found by function fingerprint'},
+    {'what': 'scene size: the scenes drawn below the smallest size the graphics scales give (Game settings > Resolution, Phone 540p)', 'now': 'build', 'goal': 'game', 'purpose': 'rendering',
+     'why': 'the size is computed from the display manager\'s own tables of mode bases and scale factors; the store is a fixed address of this build',
+     'blocked': 'one build on hand; the store could be found by function fingerprint (the size classes 640x480 ... 3840x2160 compared right after it)'},
 ]

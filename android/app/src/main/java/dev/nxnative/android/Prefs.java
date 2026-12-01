@@ -91,7 +91,18 @@ final class Prefs {
         int i = java.util.Arrays.asList(WINDOWS).indexOf(v);
         return i < 0 ? v : (shortName ? WINDOW_SHORT : WINDOW_NAMES)[i];
     }
-    static String window(Context c) { return of(c).getString("window", WINDOW_DEFAULT); }
+    static String window(Context c) { return of(c).getString("window", windowDefault(c)); }
+    /** The built-in Game resolution: Phone 1080p, but Phone 720p in D2N on the 8 GB class (under 10 GiB, as GameActivity's lowRam block): Mario Kart World's 1080p scene (handheld scale 0)
+     *  has 2.25 times 720p's pixels, and a Retroid Pocket 5 at its own GPU clock holds 25-30 fps at 720p on most courses, the low 20s on the busiest (2026-12-01) */
+    static String windowDefault(Context c) { return BuildConfig.NX_D2N && ram8(c) ? "1280x720" : WINDOW_DEFAULT; }
+    /** D2N's 8 GB class: the phone's memory under 10 GiB (ActivityManager totalMem), as GameActivity's lowRam block */
+    static boolean ram8(Context c) {
+        android.app.ActivityManager am = (android.app.ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
+        if (am == null) return false;
+        android.app.ActivityManager.MemoryInfo m = new android.app.ActivityManager.MemoryInfo();
+        am.getMemoryInfo(m);
+        return m.totalMem > 0 && m.totalMem < (10L << 30);
+    }
     static void window(Context c, String v) { of(c).edit().putString("window", v).commit(); }
 
     // ---- A game's own settings (its Manage sheet › Game settings, the in-game panel), stored per title ID as "<key>@<title ID>"; a game without its own value
@@ -395,11 +406,11 @@ final class Prefs {
 
     /** The game's window size: its own choice, else the default (defaultWindow) */
     static String gameWindow(Context c, String titleId) { return of(c).getString(gameKey("window", titleId), defaultWindow(c, titleId)); }
-    /** A game's default window size: the main screen's when the player chose one there, else its profile's android_window (a workaround for one game, game.tsv), else Phone 1080p */
+    /** A game's default window size: the main screen's when the player chose one there, else its profile's android_window (a workaround for one game, game.tsv), else windowDefault */
     static String defaultWindow(Context c, String titleId) {
         if (of(c).contains("window")) return window(c);
         Profile p = Profile.of(titleId);
-        return p != null && java.util.Arrays.asList(WINDOWS).contains(p.window) ? p.window : WINDOW_DEFAULT;
+        return p != null && java.util.Arrays.asList(WINDOWS).contains(p.window) ? p.window : windowDefault(c);
     }
     /** null: back to the default */
     static void gameWindow(Context c, String titleId, String v) { put(c, gameKey("window", titleId), v); }
