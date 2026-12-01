@@ -211,7 +211,7 @@ final class Nextendo {
     }
 
     /** A valid access token (refreshed when it has less than a minute left), or null when the account is no longer linked */
-    private static String accessToken(Context c) throws Exception {
+    static String accessToken(Context c) throws Exception {
         SharedPreferences s = p(c);
         String access = s.getString("access", "");
         if (!access.isEmpty() && s.getLong("access_until", 0) > System.currentTimeMillis() + 60000) return access;

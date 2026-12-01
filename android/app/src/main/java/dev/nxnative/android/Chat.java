@@ -56,6 +56,17 @@ final class Chat {
 
     /** One call (blocking); code 0 when the server could not be reached, 401 when signed out */
     static Reply request(Context c, String method, String path, JSONObject body) {
+        Reply r = request(c, method, path, body, null);
+        // 401: this player's number is already held by another device (DEN, or D2N on another phone): the Nextendo sign-in proves the number once, and the chat
+        // server adds this device's secret to it (X-Nextendo-Token: read once to identify the player, never kept by the server)
+        if (r.code == 401 && Nextendo.pid(c) > 0) {
+            String nt = null;
+            try { nt = Nextendo.accessToken(c); } catch (Exception ignored) {}
+            if (nt != null && !nt.isEmpty()) r = request(c, method, path, body, nt);
+        }
+        return r;
+    }
+    private static Reply request(Context c, String method, String path, JSONObject body, String nextendoToken) {
         String token = credential(c);
         if (token.isEmpty()) return new Reply(401, null);
         HttpURLConnection h = null;
@@ -65,6 +76,7 @@ final class Chat {
             h.setConnectTimeout(8000);
             h.setReadTimeout(8000);
             h.setRequestProperty("Authorization", "Bearer " + token);
+            if (nextendoToken != null) h.setRequestProperty("X-Nextendo-Token", nextendoToken);
             h.setRequestProperty("Accept", "application/json");
             if (body != null) {
                 h.setDoOutput(true);
