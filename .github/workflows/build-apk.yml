@@ -18,7 +18,7 @@ on:
         default: ''
 
 permissions:
-  contents: read
+  contents: write   # the draft releases below (drafts are visible to the repository's owner only)
 
 concurrency:
   group: build-apk-${{ github.ref }}
@@ -101,4 +101,24 @@ jobs:
           path: android/app/out/nxnative-android-${{ env.APP }}.apk
           if-no-files-found: error
 
-      # Test builds are no longer published as a public pre-release: the APK is only the run's artifact (D2N-apk), handed to testers directly.
+      # The APK as a DRAFT release, visible to the repository's owner only (never public until he publishes it):
+      #   a push: the draft "test-build" (D2N-test.apk), replaced at each build;
+      #   a run with a version (X.Y.Z): the draft "vX.Y.Z" (D2N-vX.Y.Z.apk), ready for its notes and Publish; a published release of that tag is never touched.
+      - name: Draft release
+        if: github.ref == 'refs/heads/android'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -e
+          src="android/app/out/nxnative-android-${APP}.apk"
+          if [ -n "$VERSION" ]; then tag="v$VERSION"; name="D2N v$VERSION"; asset="D2N-v$VERSION.apk"; else tag="test-build"; name="D2N test build (draft)"; asset="D2N-test.apk"; fi
+          cp "$src" "$asset"
+          state=$(gh release view "$tag" --json isDraft -q .isDraft 2>/dev/null || echo none)
+          if [ "$state" = "false" ]; then echo "$tag is already published: left as it is"; exit 0; fi
+          if [ "$state" = "none" ]; then
+            gh release create "$tag" --draft --title "$name" --notes "Draft built from ${GITHUB_SHA::7}." --target "$GITHUB_SHA" "$asset"
+          else
+            gh release upload "$tag" "$asset" --clobber
+            gh release edit "$tag" --target "$GITHUB_SHA" --notes "Draft built from ${GITHUB_SHA::7}."
+          fi
