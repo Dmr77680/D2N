@@ -114,11 +114,13 @@ jobs:
           src="android/app/out/nxnative-android-${APP}.apk"
           if [ -n "$VERSION" ]; then tag="v$VERSION"; name="D2N v$VERSION"; asset="D2N-v$VERSION.apk"; else tag="test-build"; name="D2N test build (draft)"; asset="D2N-test.apk"; fi
           cp "$src" "$asset"
+          notes=".github/release-notes/$tag.md"   # the release's text, written ahead (the owner only publishes)
+          if [ -f "$notes" ]; then notesarg=(--notes-file "$notes"); else notesarg=(--notes "Draft built from ${GITHUB_SHA::7}."); fi
           state=$(gh release view "$tag" --json isDraft -q .isDraft 2>/dev/null || echo none)
           if [ "$state" = "false" ]; then echo "$tag is already published: left as it is"; exit 0; fi
           if [ "$state" = "none" ]; then
-            gh release create "$tag" --draft --title "$name" --notes "Draft built from ${GITHUB_SHA::7}." --target "$GITHUB_SHA" "$asset"
+            gh release create "$tag" --draft --title "$name" "${notesarg[@]}" --target "$GITHUB_SHA" "$asset"
           else
             gh release upload "$tag" "$asset" --clobber
-            gh release edit "$tag" --target "$GITHUB_SHA" --notes "Draft built from ${GITHUB_SHA::7}."
+            gh release edit "$tag" --target "$GITHUB_SHA" "${notesarg[@]}"
           fi
