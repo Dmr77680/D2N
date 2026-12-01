@@ -51,14 +51,14 @@ final class UpdateCheck {
                 "https://" + FORGEJO_HOST + "/" + repo + "/releases", FORGEJO_HOST);
     }
 
-    static final String REPO = "moceure/BananaNative";
+    static final String REPO = "Dmr77680/D2N";   // D2N's releases (Banana Native's were moceure/BananaNative, on GitHub and git.eden-emu.dev)
 
     /**
      * Every source the release app asks, in order. The same release is published on each; all are asked and the highest version wins, so a source that is down
      * or behind never hides a newer release, and on a tie the earlier source is taken. GitHub first (its digest lets the download be checked by SHA-256);
      * git.eden-emu.dev since GitHub suspended the moceure account (2026-11-08), so an app keeps finding updates while either one is unreachable.
      */
-    static final List<Source> SOURCES = Arrays.asList(github(REPO), forgejo(REPO));
+    static final List<Source> SOURCES = Arrays.asList(github(REPO));   // D2N publishes on GitHub only
 
     /** One release: tag_name, draft, prerelease, body and its assets, and the source that listed it */
     static final class Release {

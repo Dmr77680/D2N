@@ -122,7 +122,7 @@ final class Updater {
     /** The test app's override (update.txt): key → value; empty in the release app and without the file */
     private static java.util.Map<String, String> override(Context c) {
         java.util.Map<String, String> m = new java.util.HashMap<>();
-        if (BuildConfig.NX_LIVE) return m;
+        if (BuildConfig.NX_LIVE || BuildConfig.NX_D2N) return m;
         File f = new File(c.getExternalFilesDir(null), "update.txt");
         try {
             if (!f.isFile()) return m;
@@ -141,7 +141,7 @@ final class Updater {
 
     /** The sources this app asks, in order: UpdateCheck.SOURCES in the release app, those update.txt names in a test app (none without it) */
     static List<UpdateCheck.Source> sources(Context c) {
-        if (BuildConfig.NX_LIVE) return UpdateCheck.SOURCES;
+        if (BuildConfig.NX_LIVE || BuildConfig.NX_D2N) return UpdateCheck.SOURCES;   // D2N: its GitHub releases (a test build, version 0.1-bringup, never matches X.Y.Z: no offer)
         java.util.Map<String, String> o = override(c);
         List<UpdateCheck.Source> l = new ArrayList<>();
         if (o.containsKey("repo")) l.add(UpdateCheck.github(o.get("repo")));

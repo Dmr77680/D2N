@@ -716,6 +716,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (placed && drv == null && !custom) m.append(".\n\n").append(Tx.s(R.string.err_gpu_no_placed_maps));
             else if (placed) m.append(".\n\n").append(Tx.s(drv == null ? R.string.err_gpu_driver_black_pick_custom : R.string.err_gpu_driver_black_pick_system, drv == null ? Tx.s(R.string.common_system) : drv.label()));
             else m.append(".\n\n").append(Tx.s(custom ? R.string.err_may_stop_custom_driver : R.string.err_may_stop));
+            // D2N: the player may have ticked "Don't show this again" on this same notice (the same missing items on the same GPU and driver): straight to Try anyway
+            String failSeen = Prefs.of(this).getString(Prefs.gameKey("readiness_fail_seen", id), null);
+            if (warnKey(f, fails).equals(failSeen)) { triedAnyway = true; start(); return; }
             readinessDialog(Tx.s(R.string.game_not_ready_for_this_game), m.toString(), details(fails, warns, gpu), report, placed ? Tx.s(R.string.game_start_anyway_black_screen) : Tx.s(R.string.prepare_try_anyway_3), true);
         } else {   // warnings only ("Ready, with limits"): no notice at the start, it stopped every start; the log has the line (readinessLine) and Settings › Readiness check the details
             start();
@@ -743,10 +746,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
      */
     private void readinessDialog(String title, String msg, String details, String report, String go, boolean required) {
         String id = titleId();
-        android.widget.CheckBox again = required ? null : new android.widget.CheckBox(this);
+        android.widget.CheckBox again = new android.widget.CheckBox(this);   // D2N: also on the required notice (Try anyway), held until the GPU, the driver or the missing items change
         AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(title).setCancelable(false).setNeutralButton(Tx.s(R.string.game_details), null);
-        if (again == null) b.setMessage(msg);
-        else {
+        {
             int p = Math.round(20 * getResources().getDisplayMetrics().density);
             android.widget.LinearLayout box = new android.widget.LinearLayout(this);
             box.setOrientation(android.widget.LinearLayout.VERTICAL);
@@ -762,8 +764,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             b.setView(sv);
         }
         b.setPositiveButton(go, (d, w) -> {
-            if (again != null && again.isChecked())
-                Prefs.of(this).edit().putString(Prefs.gameKey("readiness_seen", id), warnKey(rFacts, Readiness.of(rChecks, Readiness.Status.WARNING))).apply();
+            if (again.isChecked())
+                Prefs.of(this).edit().putString(Prefs.gameKey(required ? "readiness_fail_seen" : "readiness_seen", id),
+                        warnKey(rFacts, Readiness.of(rChecks, required ? Readiness.Status.FAIL : Readiness.Status.WARNING))).apply();
             triedAnyway = required;
             start();
         });
