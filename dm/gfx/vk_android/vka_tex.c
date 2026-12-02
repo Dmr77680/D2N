@@ -464,12 +464,15 @@ static vka_img *img_create_(const tex_t *t, const vka_fmt *f, uint32_t base, int
 // (probe 2026-11-03: vkGetPhysicalDeviceSparseImageFormatProperties returns no properties for any BC, ETC2 or ASTC format, with any usage, flags or format list; RGBA8 and
 // RGBA16F have 128x128 / 128x64 tiles), and an uncompressed residency image would take 16x (ASTC 8x8 to RGBA8) or 8x (BC6H to RGBA16F) the bytes of each mapped tile and more
 // sparse address space than the device has (4 GiB). So a dense image of a sparse texture starts at the finest level from base whose levels take at most DM_VK_SPARSE_DENSE_MB
-// (default 128; NVN storage bytes, which the Vulkan image's size is close to; 0: no cap): its finer levels are left out and sampled from that level, as for the address space (bfloor). A platform limit, logged
+// (default 128, 64 with RAM saver Strong, DM_VK_RAM_SAVER=2, which the launcher sets on devices under 10 GiB; NVN storage bytes, which the Vulkan image's size is close to; 0: no cap): its
+// finer levels are left out and sampled from that level, as for the address space (bfloor). A platform limit, logged. On the 8 GB Retroid Pocket 5 (Adreno 650, no sparse residency images
+// at all) Mario Kart World's six capped arrays took about 570 MiB of memory the system cannot page out, and Android ended the game when memory ran out in online races; 64 starts each one
+// level coarser (about 24 MiB each), 32 was run on a phone earlier (game note, m18)
 static uint64_t dense_bytes(const nvn_texdesc *d, const nvn_texlayout *L, uint32_t b) {
     uint64_t lo = nvn_tex_level_offset(d, b); return (L->layer_size > lo ? L->layer_size - lo : 0) * (L->layers ? L->layers : 1);
 }
 static uint32_t dense_floor(const nvn_texdesc *d, const nvn_texlayout *L, uint32_t b) {
-    double cap = VKA_ENVF("DM_VK_SPARSE_DENSE_MB", 128.0) * 1048576.0; uint32_t n = d->levels ? d->levels : 1;
+    double cap = VKA_ENVF("DM_VK_SPARSE_DENSE_MB", VKA_ENV("DM_VK_RAM_SAVER", 0) >= 2 ? 64.0 : 128.0) * 1048576.0; uint32_t n = d->levels ? d->levels : 1;
     if (cap <= 0 || d->target == NVN_TEXTURE_TARGET_3D || !sparse_levels_on()) return b;
     while (b + 1 < n && (double)dense_bytes(d, L, b) > cap) b++;
     return b;
