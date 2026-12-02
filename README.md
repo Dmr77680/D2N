@@ -37,6 +37,7 @@ An app **dedicated to a single game**, Mario Kart World, so it can stay as light
 D2N runs Mario Kart World natively, but it is very demanding.
 
 - **Minimum (Snapdragon 865 / Adreno 650, 8 GB of RAM, e.g. Retroid Pocket 5):** playable at 25-30 fps on most tracks, dropping to about 20-25 fps on the busiest ones. A steady 30 fps is not reachable at the normal clock speed. On 8 GB devices, Android may close the game after a long session if memory runs out: close other apps before playing. With 12 GB of RAM the same chip runs at the same speed, but the game is far less likely to be closed.
+- **Online play:** if your device cannot hold a steady 30 fps in solo races, expect lag in online races, and you may be disconnected. Online play works best on devices that stay at 30 fps.
 - **Recommended:** a more powerful device with 12 GB of RAM or more.
 - **Overclocking:** a GPU overclock gives better performance, but it can make the device unstable (random reboots), depending on the unit. It is not required, and you do it at your own risk.
 
