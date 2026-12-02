@@ -184,6 +184,7 @@ final class GpuDriver {
             UI.post(() -> {
                 if (!a.isFinishing() && !a.isDestroyed()) { try { wait.dismiss(); } catch (RuntimeException ignored) { /* its window is gone */ } }
                 Toast.makeText(app, f != null ? Tx.s(R.string.game_gpu_driver_not_installed, f) : Tx.s(R.string.game_gpu_driver_installed_picked, i.label()), Toast.LENGTH_LONG).show();
+                if (i != null) installedFor(app, i);   // D2N: the game that asked for it takes it
                 if (after != null) after.run();
             });
         }, "driver-install").start();
@@ -205,6 +206,7 @@ final class GpuDriver {
 
     /** The main screen's "GPU driver…" dialog: System or an installed driver; install from a zip in the app's own folder, picked or downloaded (request = the picker's request code) */
     static void dialog(Activity a, int request) {
+        forGame = null; forGameDone = null;   // the main screen's: an install here is no game's choice
         List<Info> inst = installed(a);
         Info sel = selected(a);
         List<String> labels = new ArrayList<>();
@@ -224,6 +226,21 @@ final class GpuDriver {
                 .setNegativeButton(Tx.s(R.string.common_cancel), null).show();
     }
 
+    // D2N: the game whose own driver row (Game settings › Performance › GPU driver › Install…) asked for this install: the driver installed from there (a zip of the app's
+    // folder, a picked zip, a download) becomes that game's choice and its page refreshes (installedFor), so a player gets a new driver onto the game from the page they
+    // start it from. Cleared by the main screen's dialog, a cancel, and once used
+    static String forGame;
+    static Runnable forGameDone;
+    static void installForGame(Activity a, int request, String titleId, Runnable done) { forGame = titleId; forGameDone = done; installDialog(a, request); }
+    /** After an install (on the UI thread): the driver becomes forGame's choice, then its page refreshes; nothing when no game asked */
+    static void installedFor(Context c, Info i) {
+        if (forGame == null || i == null) return;
+        choice(c, forGame, i.dir.getName());
+        Runnable r = forGameDone;
+        forGame = null; forGameDone = null;
+        if (r != null) r.run();
+    }
+
     private static void installDialog(Activity a, int request) {
         List<File> zips = found(a);   // names only, in the app's own folder
         List<String> labels = new ArrayList<>();
@@ -240,7 +257,7 @@ final class GpuDriver {
                     }
                     File z = zips.get(w);
                     installInBackground(a, z.getName(), () -> install(a, z), null);
-                }).setNegativeButton(Tx.s(R.string.common_cancel), null).show();
+                }).setNegativeButton(Tx.s(R.string.common_cancel), (d, w) -> { forGame = null; forGameDone = null; }).show();
     }
 
     /** The picker's result (MainActivity.onActivityResult) */

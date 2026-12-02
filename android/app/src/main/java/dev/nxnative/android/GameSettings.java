@@ -1059,7 +1059,10 @@ final class GameSettings {
             x.dismiss();
             if (slowOnTurnip(a, g.titleId)) Toast.makeText(a, TURNIP_SLOW_NOTE(), Toast.LENGTH_LONG).show();
             done.run();
-        }).setNegativeButton(Tx.s(R.string.common_cancel), null).show();
+        })
+        // D2N: install a driver from here (a zip of the app's folder, a zip picked, or a download): it becomes this game's driver and the page refreshes (GpuDriver.installForGame)
+        .setPositiveButton(Tx.s(R.string.game_install), (x, w) -> GpuDriver.installForGame(a, MainActivity.pickDriverRequest(), g.titleId, done))
+        .setNegativeButton(Tx.s(R.string.common_cancel), null).show();
     }
 
     private static void env(MainActivity a, Game g, Runnable done) {

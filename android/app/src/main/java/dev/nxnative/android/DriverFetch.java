@@ -132,7 +132,7 @@ final class DriverFetch {
         for (int k = 0; k < REPOS.length; k++) labels[k] = REPOS[k][1] + "\n  github.com/" + REPOS[k][0];
         new PadFocus.Builder(a).setTitle(Tx.s(R.string.game_download_a_driver_github_releases))
                 .setItems(labels, (d, w) -> releases(a, REPOS[w][0], request))
-                .setNegativeButton(Tx.s(R.string.common_cancel), null).show();
+                .setNegativeButton(Tx.s(R.string.common_cancel), (d, w) -> { GpuDriver.forGame = null; GpuDriver.forGameDone = null; }).show();
     }
 
     private static void releases(Activity a, String repo, int request) {
@@ -151,7 +151,7 @@ final class DriverFetch {
                 for (int k = 0; k < got.size(); k++) labels[k] = got.get(k).label();
                 new PadFocus.Builder(a).setTitle(repo)
                         .setItems(labels, (d, w) -> download(a, got.get(w), request))
-                        .setNegativeButton(Tx.s(R.string.common_back), (d, w) -> dialog(a, request)).show();
+                        .setNegativeButton(Tx.s(R.string.common_back), (d, w) -> dialog(a, request)).show();   // back to the repositories (a game's install stays that game's)
             });
         }, "driver-list").start();
     }
@@ -168,7 +168,8 @@ final class DriverFetch {
                 wait.dismiss();
                 if (fail != null) { Toast.makeText(a, Tx.s(R.string.game_not_installed_reason, fail), Toast.LENGTH_LONG).show(); return; }
                 Toast.makeText(a, Tx.s(R.string.game_installed_and_picked, got.label()), Toast.LENGTH_LONG).show();
-                GpuDriver.dialog(a, request);
+                if (GpuDriver.forGame != null) GpuDriver.installedFor(a, got);   // D2N: asked from a game's own driver row: that game takes it, its page refreshes
+                else GpuDriver.dialog(a, request);
             });
         }, "driver-download").start();
     }
