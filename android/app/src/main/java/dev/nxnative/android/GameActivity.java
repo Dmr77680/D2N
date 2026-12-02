@@ -594,8 +594,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (lowRam) {
             env.add("DM_VK_GPL_OPT=0");   // (on, measured on the Retroid Pocket 5: GPU 33 ms a frame against 28.6 off, 27.0 fps against 27.9: its background thread costs more than it gains there)
             // D2N, 8 GB (Retroid Pocket 5): Mario Kart World uses ~2 GiB of images, the Strong saver's ceiling is a sixth of RAM (1.28 GiB), so images were dropped and made
-            // again every frame (texture prepare 15-35 ms of a 37 ms recording). A fixed 2.3 GiB stops that churn; the minute-by-minute smaps read (vk-rss) is off: it stalls the frame
-            env.add("DM_VK_IMG_LIMIT_MB=2304");
+            // again every frame (texture prepare 15-35 ms of a 37 ms recording). A fixed 2.3 GiB stopped that churn; the minute-by-minute smaps read (vk-rss) is off: it stalls the frame.
+            // 1.0.16: 1.9 GiB. 1.0.15 made the capped sparse arrays about 420 MiB smaller under RAM saver Strong (vka_tex.c dense_floor), but the cache filled the room back up to its
+            // limit (Vulkan memory 3.4 GB as before, and Android still ended the game for memory). The prune lines show the room it had: images evicted after a median 21 frames
+            // unused at 2304 with 1.0.14 (45 min, texture prepare 1.3 ms a frame), 94 with 1.0.15; 1920 gives back the 1.0.14 margin with about 380 MiB less memory in all
+            env.add("DM_VK_IMG_LIMIT_MB=1920");
             env.add("DM_MEM_RSSLOG=0");
             // D2N, 30 fps on 8 GB: textures without their three finest levels (a quarter of the memory per level left out: no churn, softer up close), and no upscaler
             // pass on the GPU (added after GameUpscaler.env: the later line wins)
