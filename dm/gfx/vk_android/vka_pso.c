@@ -246,9 +246,9 @@ static void pc_open_once(void) {
     VkResult r = vk.vkCreatePipelineCache(V.dev, &ci, NULL, &g_pc);
     if (r && n) { ci.initialDataSize = 0; ci.pInitialData = NULL; r = vk.vkCreatePipelineCache(V.dev, &ci, NULL, &g_pc); vka_pck_free(&g_pck); n = 0; }   // (started empty after all)
     if (r) { g_pc = VK_NULL_HANDLE; VRED("vkCreatePipelineCache %d: pipelines are built without a cache", r); }
-    else { size_t q = 0; if (!vk.vkGetPipelineCacheData(V.dev, g_pc, &q, NULL)) g_pc_size = q; }   // (save_now: the same size, nothing to write)
     else VLOG("pipeline cache %s: %zu bytes read (its stamp lists %zu shaders, %llu stale)", g_pc_path[0] ? g_pc_path : e && !strcmp(e, "0") ? "(none: DM_VK_PCACHE=0)" : vka_fp_guest() ? "(none: DM_VK_GUEST_FPCR=1)" : "(not kept: no DM_TEMP or HOME)", n,
               g_pck.n, (unsigned long long)g_pck.dead);
+    if (g_pc) { size_t q = 0; if (!vk.vkGetPipelineCacheData(V.dev, g_pc, &q, NULL)) g_pc_size = q; }   // (save_now: the same size, nothing to write)
     if (!opt_on()) VLOG("optimized pipelines: off (DM_VK_GPL_OPT=0): a linked pipeline stays, and the prewarm links instead of compiling whole pipelines");
     free(data);
     unf_load();
