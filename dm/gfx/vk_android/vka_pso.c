@@ -164,6 +164,10 @@ static VkPipelineCache g_pc; static char g_pc_path[1024], g_pw_path[1100], g_pw_
 // (Turnip, Adreno 650) compiled 4,300 libraries again in every run (130-260 ms each, 192 s on the prewarm threads over the first 225 s, during the first race), with a
 // cache of 43 MB that never grew past them; with the libraries counted, the first run writes them as they come (every DM_VK_PCACHE_SAVE_S) and the next runs find them
 static uint64_t g_lib_made;
+// The driver's size of the cache when it was last read or written (vkGetPipelineCacheData's size query): a save whose cache has the same size is skipped. Libraries made
+// from the cache (every prewarm of a warm run: 4,600 on the Retroid Pocket 5) count for save_count but add nothing, and each such save copied the whole cache (93 MB, a
+// quarter more of room, 0.2-0.8 s) every DM_VK_PCACHE_SAVE_S over the first minutes of every run, on a phone of 8 GB that the game already fills (2026-12-02)
+static size_t g_pc_size;
 static uint64_t save_count(void) { return __atomic_load_n(&g_made, __ATOMIC_RELAXED) + __atomic_load_n(&g_lib_made, __ATOMIC_RELAXED); }
 static uint64_t g_ngfx, g_ncs, g_nfail, g_ncs_over, g_create_ns, g_frame_made;   // all pipelines made (frame path, background and prewarm); g_frame_made / g_create_ns: on the frame path only
 static uint64_t g_probe_hit, g_probe_miss, g_probe_miss_ns;          // GPL: the cache-only try before a link (VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT)
@@ -242,6 +246,7 @@ static void pc_open_once(void) {
     VkResult r = vk.vkCreatePipelineCache(V.dev, &ci, NULL, &g_pc);
     if (r && n) { ci.initialDataSize = 0; ci.pInitialData = NULL; r = vk.vkCreatePipelineCache(V.dev, &ci, NULL, &g_pc); vka_pck_free(&g_pck); n = 0; }   // (started empty after all)
     if (r) { g_pc = VK_NULL_HANDLE; VRED("vkCreatePipelineCache %d: pipelines are built without a cache", r); }
+    else { size_t q = 0; if (!vk.vkGetPipelineCacheData(V.dev, g_pc, &q, NULL)) g_pc_size = q; }   // (save_now: the same size, nothing to write)
     else VLOG("pipeline cache %s: %zu bytes read (its stamp lists %zu shaders, %llu stale)", g_pc_path[0] ? g_pc_path : e && !strcmp(e, "0") ? "(none: DM_VK_PCACHE=0)" : vka_fp_guest() ? "(none: DM_VK_GUEST_FPCR=1)" : "(not kept: no DM_TEMP or HOME)", n,
               g_pck.n, (unsigned long long)g_pck.dead);
     if (!opt_on()) VLOG("optimized pipelines: off (DM_VK_GPL_OPT=0): a linked pipeline stays, and the prewarm links instead of compiling whole pipelines");
@@ -272,6 +277,8 @@ static void save_now(void) {
     uint64_t made = save_count();
     size_t n = 0; void *d = NULL;
     if (g_pc && g_pc_path[0] && made != g_saved_at) {
+        size_t q0 = 0;
+        if (g_pc_size && !vk.vkGetPipelineCacheData(V.dev, g_pc, &q0, NULL) && q0 == g_pc_size) { g_saved_at = made; goto keys; }   // nothing new in it (g_pc_size)
         // The cache grows between the size query and the copy while prewarm and optimizer threads add pipelines: the copy then answers VK_INCOMPLETE with a partial
         // blob. Tried up to 3 times with a quarter more room; only a complete copy (VK_SUCCESS) is written
         VkResult gr = VK_INCOMPLETE;
@@ -284,7 +291,7 @@ static void save_now(void) {
         if (d) {
             char tmp[1100]; snprintf(tmp, sizeof tmp, "%s.tmp", g_pc_path);
             if (pc_write_atomic(g_pc_path, tmp, d, n)) {
-                g_saved_at = made;
+                g_saved_at = made; g_pc_size = n;
                 // Its stamp after it: the shaders it was read with that this library keeps, and those this run made. Written whole or not at all (a stamp that
                 // cannot be written is removed, and the next run starts empty)
                 char sp[1100], st[1200]; snprintf(sp, sizeof sp, "%s.lib", g_pc_path); snprintf(st, sizeof st, "%s.lib.tmp", g_pc_path);
@@ -296,6 +303,7 @@ static void save_now(void) {
             else { static _Atomic int k; if (atomic_fetch_add(&k, 1) < 2) VRED("pipeline cache not written to %s", g_pc_path); free(d); d = NULL; n = 0; }   // (the copy is freed: it was dropped unfreed)
         }
     }
+keys:;
     int keys = pw_save();
     uint64_t dt = now_ns() - t; atomic_fetch_add(&g_save_ns_total, dt);
     if (d || keys > 0) VLOG("pipeline cache: %zu bytes written to %s (%llu pipelines and %llu shader libraries made this run), prewarm list %d keys, %.0f ms (on the saver thread)", n,
