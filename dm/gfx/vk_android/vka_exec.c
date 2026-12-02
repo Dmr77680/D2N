@@ -400,6 +400,22 @@ enum { GRING = 64 };
 static struct { _Atomic uint64_t frame, ns, t0, t1, span; _Atomic int pending; } g_gpu[GRING];
 static uint64_t g_slot_frame[8]; static uint8_t g_slot_ts[8]; static uint32_t g_slot_parts[8]; static uint32_t g_part_seen; static uint32_t g_part_draws[8][33];   // g_part_draws: draws recorded in each part of a slot's submission (vka_hangparts.h)
 enum { QPS = 2 * (NCHUNK + 1) };   // queries a slot: a top and a bottom per part
+// The shaders each part of a slot's submission drew and dispatched with (pixel and compute keys, with their counts), for a hang the kernel recovered (hang_recovered below).
+// KGSL (Qualcomm's kernel driver) detects a GPU that makes no progress, skips the command batch it is in ("gpu skipcmd") and goes on: the device is not lost, Vulkan
+// reports nothing, the frame is drawn without that work, and a hang whose recovery fails restarts the whole device. On the Retroid Pocket 5 (Adreno 650, Turnip) Mario
+// Kart World had 8-10 of them in 20-45 min (kernel log, 2026-12-02); the KGSL snapshot showed ordinary draws but not their shaders. The parts' timestamp queries of a skipped
+// batch are never written, so a slot whose fence is done with queries still unavailable is such a hang, and the part named, with its shaders, says where to look
+enum { PSH = 24 };
+typedef struct { uint64_t key; uint32_t n; uint8_t t; } psh_ent;   // t: 'f' a draw's pixel shader ('v' its vertex shader when it has none), 'c' a dispatch's compute shader
+static psh_ent g_psh[NSLOT][NCHUNK + 1][PSH]; static uint8_t g_psh_n[NSLOT][NCHUNK + 1]; static uint32_t g_psh_more[NSLOT][NCHUNK + 1];
+void vka_exec_note_shader(uint64_t key, int t) {   // the replay thread, at each draw and dispatch it records
+    if (!key) return;
+    unsigned k = (g_slot_i - 1) % NSLOT; if (!g_slot_ts[k]) return;
+    uint32_t p = g_slot_parts[k] ? g_slot_parts[k] - 1 : 0; if (p > NCHUNK) return;
+    psh_ent *e = g_psh[k][p]; unsigned n = g_psh_n[k][p];
+    for (unsigned i = n; i-- > 0;) if (e[i].key == key && e[i].t == t) { e[i].n++; return; }
+    if (n < PSH) { e[n].key = key; e[n].t = (uint8_t)t; e[n].n = 1; g_psh_n[k][p] = (uint8_t)(n + 1); } else g_psh_more[k][p]++;
+}
 static int ts_init(void) {
     if (g_ts_ok >= 0) return g_ts_ok;
     g_ts_ok = 0;
@@ -505,12 +521,39 @@ static void gpu_tag_begin(uint64_t f) {
     if (atomic_load(&g_gpu[k].frame) != f) { atomic_store(&g_gpu[k].frame, f); atomic_store(&g_gpu[k].ns, 0); atomic_store(&g_gpu[k].pending, 0); atomic_store(&g_gpu[k].t0, UINT64_MAX); atomic_store(&g_gpu[k].t1, 0); atomic_store(&g_gpu[k].span, 0); }
     atomic_fetch_add(&g_gpu[k].pending, 1);
 }
+static int psh_cmp(const void *a, const void *b) { uint32_t x = ((const psh_ent *)a)->n, y = ((const psh_ent *)b)->n; return x < y ? 1 : x > y ? -1 : 0; }
+// A slot whose fence is done but whose timestamps are not all written: the kernel skipped part of it after a hang (see g_psh above). Which part, and its shaders
+static void hang_recovered(unsigned slot, uint64_t f, uint32_t np) {
+    static _Atomic unsigned nh; unsigned h = atomic_fetch_add(&nh, 1) + 1;
+    if (h > 40 && (h & (h - 1))) return;   // the first 40, then at 64, 128 ...
+    vkhp_in in; memset(&in, 0, sizeof in); in.np = np > VKHP_MAX ? VKHP_MAX : np;
+    for (uint32_t i = 0; i < in.np; i++) {
+        for (int e = 0; e < 2; e++) {
+            uint64_t r[2] = {0, 0};
+            qf.get(V.dev, g_qp, slot * QPS + 2 * i + e, 1, sizeof r, r, sizeof r, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT);
+            if (r[1]) { if (e) in.bottom[i] = 1; else in.top[i] = 1; }
+        }
+        in.draws[i] = g_part_draws[slot][i];
+    }
+    int st = vkhp_stuck(&in), p = st;
+    if (p < 0) for (uint32_t i = 0; i < in.np; i++) if (!in.bottom[i]) { p = (int)i; break; }   // (no part started and not finished: the first one not finished)
+    char where[220], sh[PSH * 22 + 64]; size_t l = 0; sh[0] = 0;
+    vkhp_describe(&in, where, sizeof where);
+    if (p >= 0 && p <= NCHUNK) {
+        psh_ent e[PSH]; unsigned n = g_psh_n[slot][p]; memcpy(e, g_psh[slot][p], n * sizeof e[0]); qsort(e, n, sizeof e[0], psh_cmp);
+        for (unsigned i = 0; i < n && l + 24 < sizeof sh; i++) l += (size_t)snprintf(sh + l, sizeof sh - l, " %c:%016llx*%u", e[i].t, (unsigned long long)e[i].key, e[i].n);
+        if (g_psh_more[slot][p] && l + 40 < sizeof sh) snprintf(sh + l, sizeof sh - l, " (+%u draws of other shaders)", g_psh_more[slot][p]);
+    }
+    VRED("GPU hang recovered by the kernel (%u so far): frame %llu, %s; the GPU skipped the rest of it and the frame was drawn without it. Shaders in part %d (f pixel, c compute, *count):%s",
+         h, (unsigned long long)f, where, p + 1, sh[0] ? sh : " none recorded");
+}
 static void gpu_slot_done(unsigned slot) {   // the slot's fence is done: its two timestamps are there
     if (!g_slot_ts[slot]) return;
     g_slot_ts[slot] = 0;
     uint32_t np = g_slot_parts[slot] ? g_slot_parts[slot] : 1; if (np > NCHUNK + 1) np = NCHUNK + 1;
     uint64_t f = g_slot_frame[slot], t[QPS]; unsigned k = f % GRING;
-    int ok = !qf.get(V.dev, g_qp, slot * QPS, 2 * np, sizeof t, t, 8, VK_QUERY_RESULT_64_BIT);
+    VkResult qr = qf.get(V.dev, g_qp, slot * QPS, 2 * np, sizeof t, t, 8, VK_QUERY_RESULT_64_BIT); int ok = qr == VK_SUCCESS;
+    if (qr == VK_NOT_READY && !vka_hung()) hang_recovered(slot, f, np);   // (the fence is done, so every query should be there: the kernel skipped what wrote the missing ones)
     if (atomic_load(&g_gpu[k].frame) != f) return;
     if (ok && t[2 * np - 1] > t[0]) {
         // Busy: each part from its top (or the previous part's bottom, when the part's top was written while the previous part still ran) to its bottom
@@ -681,6 +724,7 @@ void vka_rp_sub_begin(void) {
     if (ts_init()) {
         qf.reset(g_cb, g_qp, k * QPS, QPS); qf.write(g_cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, g_qp, k * QPS);
         g_slot_frame[k] = g_frame; g_slot_ts[k] = 1; g_slot_parts[k] = 1; g_part_seen = 0; gpu_tag_begin(g_frame);
+        memset(g_psh_n[k], 0, sizeof g_psh_n[k]); memset(g_psh_more[k], 0, sizeof g_psh_more[k]);
         g_cal_on[k] = 0; atomic_store(&g_cal_post[k], 0);
         if (atomic_load_explicit(&g_tscal, memory_order_relaxed) > 0) { for (unsigned q = 0; q < 2 * (NCHUNK + 1); q++) atomic_store(&g_cal_seenq[k][q], 0); atomic_store(&g_cal_arm[k], 1); }
         g_sq_n = 0; g_sq_base = (int)k * SEGQ; g_slot_nq[k] = 0; atomic_fetch_add(&g_slot_use[k], 1);

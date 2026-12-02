@@ -255,6 +255,7 @@ In the order they block. Line numbers are those of `dm/gfx/vk_android/vka_tex.c`
 
 ## Found on this game
 
+- [GPU hangs the kernel recovers without a lost device (Android, Qualcomm)](../../../docs/reference/rendering.md#gpu-hangs-the-kernel-recovers-without-a-lost-device-android-qualcomm): Retroid Pocket 5, 8-10 KGSL hangs in 20-45 min and restarts of the device ([Open](#open)); 1.0.17 logs each one with the part and the shaders it skipped. Phone check open.
 - [A pipeline cache that never saved the prewarm's libraries (Android)](../../../docs/reference/memory.md#a-pipeline-cache-that-never-saved-the-prewarms-libraries-android): D2N on the Retroid Pocket 5 (8 GB, `DM_VK_GPL_OPT=0`): every run compiled its 4,300 shader libraries again (192 s over the first 225 s, the first race at 18-24 fps against 25-30 after); the libraries now count for the cache's saves. Phone check open.
 - [A GPU hang or lost device in warm play (Android, open)](../../../docs/reference/rendering.md#a-gpu-hang-or-lost-device-in-warm-play-android-open): #159 (Turnip v32, 0.3.23): `-4` at once after a queue-6 compute submission at frame 23,405, the fast-fault shape (no gate); open.
 - [Cached dirty-range lookups with overlapping pools](../../../docs/reference/nvn-objects.md#cached-dirty-range-lookups-with-overlapping-pools): sparse-texture lookup locality motivated the cache; the overlapping-pool missed writes are reproduced by CPU fixtures, not attributed to a gameplay image.

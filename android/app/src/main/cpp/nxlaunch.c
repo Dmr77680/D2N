@@ -91,10 +91,14 @@ static void *logcat_tail(void *p) {
     int fd = open(g_log_path, O_RDONLY | O_CLOEXEC); if (fd < 0) return NULL;
     int in = inotify_init1(IN_CLOEXEC);   // (blocking reads)
     if (in >= 0 && inotify_add_watch(in, g_log_path, IN_MODIFY) < 0) { close(in); in = -1; }
-    char buf[8192]; size_t have = 0;
+    char buf[8192]; size_t have = 0; struct timespec synced = {0, 0};
     for (;;) {
         ssize_t n = read(fd, buf + have, sizeof buf - 1 - have);
         if (n <= 0) { log_wait(in); continue; }   // (a write between the read and the wait leaves an event: the wait returns at once)
+        // The log's new lines go to storage at most every 5 s, on this thread (not the game's): written lines survive the process's death anyway (they are in the
+        // system's page cache), but not a restart of the whole device, which lost the last 1-2 minutes of a Retroid Pocket 5's log before a restart (2026-12-02)
+        struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
+        if (now.tv_sec - synced.tv_sec >= 5) { fdatasync(g_log_fd); synced = now; }
         have += (size_t)n; buf[have] = 0;
         char *s = buf, *e;
         while ((e = memchr(s, '\n', have - (size_t)(s - buf)))) {
