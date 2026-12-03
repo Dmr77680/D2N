@@ -296,6 +296,10 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private final Runnable pinRun = this::pinTick;
     /** D2N: an 8 GB device (Retroid Pocket 5 class): older CPU, no ADPF session, so the fast cores are used without the setting */
     private static boolean lowRamDevice;
+    /** DM_PIN_THREADS=0 among the user's lines (Extra environment, env.txt): no thread placement at all, the 8 GB default included. A test for the Retroid Pocket 5's
+     *  silent restarts (2026-12-03): the kernel logs "process ... (vk-replay) no longer affine to cpu7" in every session, the prime core going offline under the thread
+     *  placed on it alone; a 3DMark stress test, which places nothing, ran 40 min without a restart */
+    private static boolean pinOff;
     private void pinTick() {
         if (Native.pinThreads() < 0) return;
         ui.postDelayed(pinRun, 5000);
@@ -303,7 +307,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     /** At the start and when a recreated screen attaches to the running game (attach: the old screen's loops were stopped); one loop, never two */
     private void pinStart() {
         ui.removeCallbacks(pinRun);
-        if (Prefs.pinThreads(this, titleId()) || lowRamDevice) ui.postDelayed(pinRun, 2000);
+        if ((Prefs.pinThreads(this, titleId()) || lowRamDevice) && !pinOff) ui.postDelayed(pinRun, 2000);
     }
 
     /**
@@ -940,6 +944,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             String resNote = resPresets.isEmpty() ? null   // the choice in force, for the log: which preset (or Advanced), and the window and scene it gave
                     : "[nxlaunch] resolution " + Prefs.resolutionChoice(this, id) + (Prefs.resPreset(this, id).isEmpty() ? " (nothing chosen: the earlier settings' match or the default)" : "")
                     + ": window " + Prefs.startWindow(this, id) + ", scene " + (sceneName.isEmpty() ? "the game's own palette" : sceneName);
+            pinOff = false; for (String l : user) if (l.trim().equals("DM_PIN_THREADS=0")) pinOff = true;   // (the user's lines: env gets them below)
+            if (pinOff) Native.note("thread placement: off (DM_PIN_THREADS=0)");
             pinStart();   // Use fast cores (Game settings, Settings)
             skipStart();
             layerStart();
