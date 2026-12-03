@@ -627,6 +627,23 @@ void vka_after(uint64_t fence, void (*fn)(void *), void *arg) {
     after_rec *a = malloc(sizeof *a); *a = (after_rec){g_after, fence, fn, arg}; g_after = a;
     pthread_mutex_unlock(&g_fmu);
 }
+// fn(arg) once fence and the replay's next submission commit are both done (vka_tex.c img_destroy: an image's memory given back). An image's last_fence is vka_fence_last()
+// when a recording used it, and the submission being recorded commits at a later fence (a continuation after a GPU wait takes its fence at its commit), so an image let go
+// before that commit could have its memory freed while the GPU still drew into it: the kernel's log on a Retroid Pocket 5 (Adreno 650, Turnip, 2026-12-03) showed a GPU page
+// fault, a write by the colour cache unit (CCU) into an 8 MiB range "already freed" by the game's process (KGSL "premature free"). Held here, the record goes to vka_after with
+// the fence the replay's next commit takes (vka_after_commit_flush), which every recording made before it is committed at or before
+static after_rec *g_after_commit;
+void vka_after_commit(uint64_t fence, void (*fn)(void *), void *arg) {
+    after_rec *a = malloc(sizeof *a);
+    if (!a) { vka_after(fence, fn, arg); return; }
+    pthread_mutex_lock(&g_fmu); *a = (after_rec){g_after_commit, fence, fn, arg}; g_after_commit = a; pthread_mutex_unlock(&g_fmu);
+}
+void vka_after_commit_flush(uint64_t fence) {   // the replay's commit took fence
+    pthread_mutex_lock(&g_fmu);
+    after_rec *l = g_after_commit; g_after_commit = NULL;
+    while (l) { after_rec *a = l; l = a->next; if (a->fence < fence) a->fence = fence; a->next = g_after; g_after = a; }
+    pthread_mutex_unlock(&g_fmu);
+}
 // ---------- Gates ----------
 // A GPU wait for an event the CPU sets (vka_qsched.h "Waits for the CPU"): the replay records the waiting work at once and its next vkQueueSubmit waits for a value of the
 // gate semaphore (a timeline the host signals: wait-before-signal), so the recording overlaps the GPU's earlier work as it did before waits were honoured, and the GPU

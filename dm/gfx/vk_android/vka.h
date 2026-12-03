@@ -217,6 +217,8 @@ enum { CR_PART_BEGIN = 1, CR_PART_END, CR_DISPATCH, CR_PASS_END, CR_GATE };   //
 void vka_crumb(VkCommandBuffer cb, int kind, uint64_t key);
 int vka_crumbs_level(void);
 void vka_after(uint64_t fence, void (*fn)(void *), void *arg);   // deferred destruction: fn(arg) once fence is done
+void vka_after_commit(uint64_t fence, void (*fn)(void *), void *arg);   // vka_dev.c: fn(arg) once fence and the replay's next submission commit are done
+void vka_after_commit_flush(uint64_t fence);   // vka_exec.c sub_commit: that commit's fence
 
 // Host-visible scratch memory for one submission (uploads, deswizzled texels, readbacks); valid until the submission's fence
 typedef struct { VkBuffer buf; uint8_t *ptr; VkDeviceSize off; } vka_span;
