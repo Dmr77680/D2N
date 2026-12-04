@@ -29,6 +29,7 @@
 #include <stdlib.h>
 
 #define MKW_MAIN_BUILD "d00e4f399e411d0613aa8d26b1c02fef"
+enum { C_TABLE_DUMP = 0x2d8 };   // the boot gate's table (below), for the dump
 enum { M_SIZE = 0x10, M_CROP = 0x228, M_OTHER = 0x230, M_INDEX = 0x25f, T_TABLE = 0xd0, T_STRIDE = 0xa8, E_BASE = 4, E_FIXED = 0x44, E_FACTORS = 0x84, NENT = 2 };   // two entries: the next field after them is +0x220 (the crop at +0x228)
 
 static _Atomic int g_build_ok = -1;   // -1 not checked yet, 0 another build (the gate does nothing), 1 main 1.8.0
@@ -39,6 +40,7 @@ static uint32_t rd32(uint64_t a) { uint32_t v; memcpy(&v, (const void *)(uintptr
 static float rdf(uint64_t a) { float v; memcpy(&v, (const void *)(uintptr_t)a, 4); return v; }
 
 // The update's state and its table of modes, for the log (the first calls only)
+static _Atomic uint64_t g_cfg_seen;
 static void dump(uint64_t self, unsigned idx) {
     if (atomic_fetch_add(&g_dumps, 1) >= 4) return;
     LOG("mkw size: display manager %#llx: flags %#x %#x, index bytes %02x %02x %02x %02x %02x %02x (mode %u), size %ux%u, crop %ux%u, +0x230 %ux%u",
@@ -50,6 +52,15 @@ static void dump(uint64_t self, unsigned idx) {
         LOG("mkw size:   mode %u: base %dx%d, +0x44 %ux%u, factors %.4f %.4f  %.4f %.4f  %.4f %.4f  %.4f %.4f", i, (int)rd32(e + E_BASE), (int)rd32(e + E_BASE + 4), rd32(e + E_FIXED),
             rd32(e + E_FIXED + 4), rdf(e + E_FACTORS), rdf(e + E_FACTORS + 4), rdf(e + E_FACTORS + 8), rdf(e + E_FACTORS + 12), rdf(e + E_FACTORS + 16), rdf(e + E_FACTORS + 20),
             rdf(e + E_FACTORS + 24), rdf(e + E_FACTORS + 28));
+        char hex[T_STRIDE * 9 / 4 + 8]; int o = 0;   // the whole entry, 32-bit words, to find where its base and fixed size come from
+        for (unsigned k = 0; k < T_STRIDE; k += 4) o += snprintf(hex + o, sizeof hex - (size_t)o, "%08x ", rd32(e + k));
+        LOG("mkw size:   mode %u words: %s", i, hex);
+    }
+    uint64_t cfg = g_cfg_seen;   // the config table now (the boot gate's, if it ran): still the values it left?
+    if (cfg) {
+        char t[400]; int o = 0;
+        for (unsigned k = 0; k < 12; k++) o += snprintf(t + o, sizeof t - (size_t)o, "%ux%u ", rd32(cfg + C_TABLE_DUMP + k * 8), rd32(cfg + C_TABLE_DUMP + k * 8 + 4));
+        LOG("mkw size:   config table now: %s", t);
     }
 }
 
@@ -97,13 +108,20 @@ static void mkw_size_gate(uint64_t *r, int param) {
 // and with DM_MKW_SCENE_PCT between 50 and 99 it scales the six scene sizes (never the screen sizes) by that percent, a height rounded down to a multiple of 18 and a width of
 // (height / 9) * 16 as the game computes it: 75 gives a handheld base of 1440x810, so 960x540 at the game's smallest scale. Everything the game sizes from these bases is then
 // made from the smaller size by the game itself, as if the parameter file had said so (unlike the store gate above, which changes one result after the bases were set).
+// Phone, 2026-12-04 (Retroid Pocket 5, D2N 1.3.0, DM_MKW_SCENE_PCT=75): the gate ran and the game's real values are Middle 2560x1440 screen and scene, Low 1920x1080 for both
+// (two screens: scene 1600x900); the six scenes went to 75 %, but the display manager's bases stayed 2560x1440 / 1920x1080 and the scenes 1280x720: the bases do not come from
+// the scene sizes. They equal the screen sizes, so DM_MKW_SCREEN_PCT (the same rule) scales those too, to test whether they are the source; the dump below logs each mode entry's
+// words and the config table as it is then, and this gate the fixed sizes at +0x2a0 / +0x2a8 / +0x2b0 (1280x720, 1920x1080, 1280x720 written by the same function).
 enum { C_TABLE = 0x2d8, C_TIER = 0x30, C_SPLIT = 0x10, C_SCENE = 8 };
 
-static int scene_pct(void) {
-    const char *e = getenv("DM_MKW_SCENE_PCT");
+static int pct_env(const char *name) {
+    const char *e = getenv(name);
     int v = e ? atoi(e) : 100;
     return v >= 50 && v < 100 ? v : 100;
 }
+static int scene_pct(void) { return pct_env("DM_MKW_SCENE_PCT"); }
+static int screen_pct(void) { return pct_env("DM_MKW_SCREEN_PCT"); }
+
 
 // One size pair scaled by pct percent, the way the game makes a pair from a height: the new pair, or 0 for a pair that is not one of the game's
 static uint64_t scene_scaled(uint64_t pair, int pct) {
@@ -121,18 +139,25 @@ static void mkw_gfxcfg_gate(uint64_t *r, int param) {
     uint64_t cfg = r[19];
     if (!cfg || (cfg & 7)) return;
     static const char *const tier[2] = { "middle", "low" }, *const split[3] = { "one screen", "two screens", "four screens" };
-    int pct = scene_pct();
+    int pct = scene_pct(), spct = screen_pct();
+    g_cfg_seen = cfg;
+    uint64_t fixed[3];
+    memcpy(fixed, (const void *)(uintptr_t)(cfg + 0x2a0), sizeof fixed);
+    LOG("mkw size: config %#llx: fixed sizes +0x2a0 %ux%u, +0x2a8 %ux%u, +0x2b0 %ux%u", (unsigned long long)cfg, (uint32_t)fixed[0], (uint32_t)(fixed[0] >> 32),
+        (uint32_t)fixed[1], (uint32_t)(fixed[1] >> 32), (uint32_t)fixed[2], (uint32_t)(fixed[2] >> 32));
     for (int t = 0; t < 2; t++)
         for (int s = 0; s < 3; s++) {
             uint64_t a = cfg + C_TABLE + (uint64_t)t * C_TIER + (uint64_t)s * C_SPLIT, screen, scene;
             memcpy(&screen, (const void *)(uintptr_t)a, 8);
             memcpy(&scene, (const void *)(uintptr_t)(a + C_SCENE), 8);
-            uint64_t n = pct < 100 ? scene_scaled(scene, pct) : 0;
-            if (n) {
-                memcpy((void *)(uintptr_t)(a + C_SCENE), &n, 8);
-                LOG("mkw size: %s tier, %s: screen %ux%u, scene %ux%u -> %ux%u (%d %%)", tier[t], split[s], (uint32_t)screen, (uint32_t)(screen >> 32), (uint32_t)scene,
-                    (uint32_t)(scene >> 32), (uint32_t)n, (uint32_t)(n >> 32), pct);
-            } else
+            uint64_t n = pct < 100 ? scene_scaled(scene, pct) : 0, ns = spct < 100 ? scene_scaled(screen, spct) : 0;
+            if (n) memcpy((void *)(uintptr_t)(a + C_SCENE), &n, 8);
+            if (ns) memcpy((void *)(uintptr_t)a, &ns, 8);
+            if (n || ns)
+                LOG("mkw size: %s tier, %s: screen %ux%u -> %ux%u (%d %%), scene %ux%u -> %ux%u (%d %%)", tier[t], split[s], (uint32_t)screen, (uint32_t)(screen >> 32),
+                    (uint32_t)(ns ? ns : screen), (uint32_t)((ns ? ns : screen) >> 32), spct, (uint32_t)scene, (uint32_t)(scene >> 32), (uint32_t)(n ? n : scene),
+                    (uint32_t)((n ? n : scene) >> 32), pct);
+            else
                 LOG("mkw size: %s tier, %s: screen %ux%u, scene %ux%u", tier[t], split[s], (uint32_t)screen, (uint32_t)(screen >> 32), (uint32_t)scene, (uint32_t)(scene >> 32));
         }
 }

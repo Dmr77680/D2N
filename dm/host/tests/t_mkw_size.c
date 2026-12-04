@@ -105,6 +105,11 @@ static void cfg_cases(void) {
     assert(cfg_at(1, 0, 1) == PACK(1536, 864) && cfg_at(0, 0, 1) == PACK(2048, 1152));
     cfg_fill(); uint64_t odd = PACK(1921, 1080); memcpy(g_cfg + C_TABLE + C_TIER + C_SCENE, &odd, 8); setenv("DM_MKW_SCENE_PCT", "75", 1); cfg_run();
     assert(cfg_at(1, 0, 1) == odd && cfg_at(1, 1, 1) == PACK(1440, 810));   // a pair the game would not make: left alone
+    cfg_fill(); setenv("DM_MKW_SCENE_PCT", "75", 1); setenv("DM_MKW_SCREEN_PCT", "75", 1); cfg_run();
+    assert(cfg_at(1, 0, 0) == PACK(1440, 810) && cfg_at(1, 0, 1) == PACK(1440, 810) && cfg_at(0, 0, 0) == PACK(2880, 1620));   // DM_MKW_SCREEN_PCT: the screens too
+    unsetenv("DM_MKW_SCENE_PCT"); cfg_fill(); cfg_run();
+    assert(cfg_at(1, 0, 0) == PACK(1440, 810) && cfg_at(1, 0, 1) == PACK(1920, 1080));   // each on its own
+    unsetenv("DM_MKW_SCREEN_PCT");
     assert(scene_scaled(PACK(640, 360), 50) == 0 && scene_scaled(PACK(1920, 1080), 50) == PACK(960, 540));   // never below 360 lines
 }
 
