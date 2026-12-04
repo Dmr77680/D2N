@@ -34,9 +34,17 @@ static inline double vktk_add(vktk *k, uint64_t ticks, uint64_t host_ns) {
     k->t0 = ticks; k->h0 = host_ns;
     return k->n >= VKTK_N ? vktk_median(k) : 0;
 }
-// The tick to use: the driver's, unless the measure is off it by more than VKTK_TOL
+// The tick to use: the driver's, unless the measure is off it by more than VKTK_TOL. A measure more than VKTK_FAR times off is not believed: on the Retroid Pocket 5
+// (Adreno 650, Turnip v27) the five windows fell in a course load where the counter stood still most of the time, the measure came out 739 times the driver's 52.08 ns,
+// every GPU time then read hundreds of times too long (GPU busy 20 s a frame at 30 fps) and the part timer logged 100 000 lines in 15 minutes
+#define VKTK_FAR 2.0
+static inline int vktk_far(double driver_ns, double measured_ns) {
+    if (!(measured_ns > 0) || !(driver_ns > 0)) return 0;
+    double r = measured_ns / driver_ns;
+    return r > VKTK_FAR || r < 1 / VKTK_FAR;
+}
 static inline double vktk_pick(double driver_ns, double measured_ns) {
-    if (!(measured_ns > 0) || !(driver_ns > 0)) return driver_ns;
+    if (!(measured_ns > 0) || !(driver_ns > 0) || vktk_far(driver_ns, measured_ns)) return driver_ns;
     double r = measured_ns / driver_ns;
     return r > 1 + VKTK_TOL || r < 1 - VKTK_TOL ? measured_ns : driver_ns;
 }

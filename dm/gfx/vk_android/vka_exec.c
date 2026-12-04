@@ -510,6 +510,7 @@ static void tick_sample(unsigned slot, uint64_t last_tick) {
     if (!(m > 0)) return;
     g_tk_done = 1;
     double drv = V.props.limits.timestampPeriod, pick = vktk_pick(drv, m); int on = VKA_ENV("DM_VK_TS_TICK", 1) != 0;
+    if (vktk_far(drv, m)) { VRED("GPU time: the timestamp tick measured against the host clock is %.2f ns, more than %.0f times off the driver's %.2f ns: not believed (the counter stood still in the windows), the driver's is kept", m, VKTK_FAR, drv); return; }
     if (pick == drv) { VLOG("GPU time: the timestamp tick measured against the host clock is %.2f ns, as the driver's %.2f ns", m, drv); return; }
     VLOG("GPU time: the driver reports %.2f ns a timestamp tick, but against the host clock its counter advances one tick in %.2f ns (%d windows of %.0f s): its GPU times read %.0f %% %s; %s",
          drv, m, (int)VKTK_N, VKTK_WINDOW_NS / 1e9, fabs(m / drv - 1) * 100 / (m > drv ? m / drv : 1), m > drv ? "low" : "high",
@@ -782,8 +783,10 @@ static void parts_peek(unsigned k) {
         if (qf.get(V.dev, g_qp, k * QPS + 2 * g_part_seen, 2, sizeof t, t, 8, VK_QUERY_RESULT_64_BIT)) break;   // (VK_NOT_READY: not run yet)
         double ms = t[1] > t[0] ? (t[1] - t[0]) * g_ts_ns / 1e6 : 0;
         static uint64_t t00; if (!g_part_seen) t00 = t[0];
-        if (ms >= 200 || VKA_ENV("DM_VK_PARTLOG", 0)) VLOG("GPU time: part %u of the submission of frame %llu being recorded ran %.1f ms (top to bottom; its top %.3f s after the first part's; read at %.3f s)",
-                                                         g_part_seen + 1, (unsigned long long)g_slot_frame[k], ms, (t[0] - t00) * g_ts_ns / 1e9, now_ns() / 1e9);
+        static uint32_t n_long; int all = VKA_ENV("DM_VK_PARTLOG", 0);
+        if (ms >= 200 && !all) n_long++;
+        if ((ms >= 200 && (n_long <= 40 || n_long % 500 == 0)) || all) VLOG("GPU time: part %u of the submission of frame %llu being recorded ran %.1f ms (top to bottom; its top %.3f s after the first part's; read at %.3f s; %u such parts so far: after 40, one line in 500)",
+                                                         g_part_seen + 1, (unsigned long long)g_slot_frame[k], ms, (t[0] - t00) * g_ts_ns / 1e9, now_ns() / 1e9, n_long);
         g_part_seen++;
     }
 }

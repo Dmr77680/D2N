@@ -57,6 +57,10 @@ int main(void) {
       for (int i = 0; i < 30; i++) { host += 100000000; vktk_add(&j, 1000000000ull + (uint64_t)i * 1920000, host); }     // 3 s: one window
       for (int i = 0; i < 300; i++) { host += 100000000; double y = vktk_add(&j, 5000 + (uint64_t)i * 1920000, host); if (y > 0) x = y; }   // the counter restarted from 5000
       CHECK(x > 0 && fabs(x / real - 1) < 0.001, "after a counter reset: %.3f", x); }
+    // a measure far off the driver's (the counter stood still through the windows, Retroid Pocket 5 in a course load): not believed
+    CHECK(vktk_pick(52.08, 38491.14) == 52.08 && vktk_far(52.08, 38491.14), "739 times the driver's: the driver's kept");
+    CHECK(vktk_pick(52.08, 7153.45) == 52.08, "137 times the driver's: the driver's kept");
+    CHECK(vktk_pick(52.08, 20.0) == 52.08 && vktk_pick(33.11, 52.08) == 52.08 && !vktk_far(33.11, 52.08), "under half: kept; Turnip T30's 1.57 is still corrected");
     if (!fails) printf("t_android_tstick: ok\n");
     return fails != 0;
 }
