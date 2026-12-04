@@ -171,7 +171,7 @@ static void box_watermark(void) {
 }
 static void box_line(double t0) {
     struct timespec mt, bt; clock_gettime(CLOCK_MONOTONIC, &mt); clock_gettime(CLOCK_BOOTTIME, &bt);
-    char o[900]; size_t l = 0;
+    char o[1100]; size_t l = 0;
     l += (size_t)snprintf(o + l, sizeof o - l, "[box] %.0f s (kernel time %.1f):", mt.tv_sec + mt.tv_nsec / 1e9 - t0, bt.tv_sec + bt.tv_nsec / 1e9);
     // temperatures: the hottest of each kind, and the hottest of all with its name and its critical trip
     double cpu = -999, gpu = -999, ddr = -999, skin = -999, top = -999; const char *topn = ""; int topc = 0;
@@ -199,6 +199,11 @@ static void box_line(double t0) {
       if (fd >= 0) { ssize_t n = read(fd, b, sizeof b - 1); close(fd);
         if (n > 0) { b[n] = 0; long fr = box_meminfo(b, "MemFree:"), av = box_meminfo(b, "MemAvailable:"), st0 = box_meminfo(b, "SwapTotal:"), sf = box_meminfo(b, "SwapFree:");
           l += (size_t)snprintf(o + l, sizeof o - l, " memory free %ld MiB (kernel reserve %ld MiB), available %ld MiB, swap used %ld of %ld MiB;", fr / 1024, g_box_minfree / 1024, av / 1024, (st0 - sf) / 1024, st0 / 1024); } } }
+    // the game's own process: resident memory by kind and what it has in swap
+    { static char b[4096]; int fd = open("/proc/self/status", O_RDONLY | O_CLOEXEC);
+      if (fd >= 0) { ssize_t n = read(fd, b, sizeof b - 1); close(fd);
+        if (n > 0) { b[n] = 0; long ra = box_meminfo(b, "RssAnon:"), rf = box_meminfo(b, "RssFile:"), rs = box_meminfo(b, "RssShmem:"), sw = box_meminfo(b, "VmSwap:");
+          if (ra >= 0) l += (size_t)snprintf(o + l, sizeof o - l, " game process %ld MiB (anonymous %ld, files %ld, shared %ld), %ld MiB in swap;", (ra + (rf > 0 ? rf : 0) + (rs > 0 ? rs : 0)) / 1024, ra / 1024, rf / 1024, rs / 1024, sw / 1024); } } }
     // GPU and CPU clocks
     { long g = 0, busy = -1; box_read_long("/sys/class/kgsl/kgsl-3d0/gpuclk", &g); box_read_long("/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage", &busy);
       l += (size_t)snprintf(o + l, sizeof o - l, " GPU %ld MHz", g / 1000000);

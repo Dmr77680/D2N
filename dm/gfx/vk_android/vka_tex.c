@@ -1533,6 +1533,7 @@ static vktl_cfg img_cfg(void) {
     c.ease = VKA_ENVF("DM_VK_IMG_PSI_EASE", VKTL_PSI_EASE);
     c.shrink = VKA_ENVF("DM_VK_IMG_PSI_SHRINK", VKTL_PSI_SHRINK);
     c.saver = VKA_ENV("DM_VK_RAM_SAVER", 0);
+    if (VKA_ENV("DM_VK_IMG_CEIL_MB", 0) > 0) c.saver = 0;   // a ceiling of its own replaces the RAM saver's (a sixth of RAM), the RAM rule below it still acts (img_limit_update)
     return vktl_cfg_check(c);   // (vktl_cfg_check: a hold mark at or under the ease mark flaps, so the defaults fill in for it)
 }
 enum { IK_GPU, IK_ZERO_SHARED, IK_BC, IK_RAW, IK_SPARSE, IK_CLEARED, IK_N };
@@ -1778,7 +1779,12 @@ static void img_limit_update(uint64_t cur_frame) {   // caller holds g_tmu
     int was = g_psi.pressed, pressed = env <= 0 ? vktl_psi_update(&g_psi, &cfg, in.psi_some10, in.mem_total, in.mem_avail) : 0;
     uint64_t lim = env > 0 ? (uint64_t)env << 20 : vktl_limit(&in, &cfg, pressed), old = g_img_lim;
     // The profile's low-RAM ceiling (low_ram_img_cache_max_mb, vka_lowram.h): on top of the measured limit, which still acts below it; DM_VK_IMG_LIMIT_MB replaces both
-    uint64_t measured = lim, ceil_mb = env <= 0 && DM_GAME_LOW_RAM_IMG_CACHE_MAX_MB && vka_low_ram() ? DM_GAME_LOW_RAM_IMG_CACHE_MAX_MB : 0;
+    // DM_VK_IMG_CEIL_MB (D2N on 8 GB devices): a ceiling like the profile's, set by the launcher. Unlike DM_VK_IMG_LIMIT_MB, which fixes the limit and stops reading
+    // MemAvailable, the RAM rule (MemAvailable less the reserve, DM_VK_IMG_RESERVE_MB) still lowers it under the ceiling. The Retroid Pocket 5 kernel has no PSI
+    // (cgroup_disable=pressure), so the pressure term never acts there: with the limit fixed at 1920 MiB the system ran a whole session at 70-380 MiB of MemAvailable
+    // and 2.3 GB of swap, and restarted (D2N 1.0.21 black box, 2026-12-04)
+    int ceil_env = VKA_ENV("DM_VK_IMG_CEIL_MB", 0);
+    uint64_t measured = lim, ceil_mb = env > 0 ? 0 : ceil_env > 0 ? (uint64_t)ceil_env : DM_GAME_LOW_RAM_IMG_CACHE_MAX_MB && vka_low_ram() ? DM_GAME_LOW_RAM_IMG_CACHE_MAX_MB : 0;
     lim = vklr_ceiling(lim, ceil_mb << 20);
     // The state vktl_pressure_limit gives RAM back in, and so the one vktl_evictable may take a GPU-written image in: the policy's own shrink mark, not a literal. With the
     // pressure term off there is no such state, so the gate stays shut, as the build before this rule had it

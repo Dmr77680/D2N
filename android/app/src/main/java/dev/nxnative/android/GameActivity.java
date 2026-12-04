@@ -602,7 +602,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             // 1.0.16: 1.9 GiB. 1.0.15 made the capped sparse arrays about 420 MiB smaller under RAM saver Strong (vka_tex.c dense_floor), but the cache filled the room back up to its
             // limit (Vulkan memory 3.4 GB as before, and Android still ended the game for memory). The prune lines show the room it had: images evicted after a median 21 frames
             // unused at 2304 with 1.0.14 (45 min, texture prepare 1.3 ms a frame), 94 with 1.0.15; 1920 gives back the 1.0.14 margin with about 380 MiB less memory in all
-            env.add("DM_VK_IMG_LIMIT_MB=1920");
+            // 1.0.22: a ceiling, no longer a fixed limit. The fixed limit stopped the cache from reading MemAvailable at all, and the Retroid Pocket 5's kernel has no memory
+            // pressure file (PSI) either, so nothing gave memory back: the 1.0.21 black box read 70-380 MiB of MemAvailable and 2.3 GB of swap for a whole session, which ended
+            // in a restart of the console. Now the cache keeps 1 GiB of MemAvailable (the RAM rule), up to 1920 MiB, never evicting what the scene draws with
+            env.add("DM_VK_IMG_CEIL_MB=1920");
+            env.add("DM_VK_IMG_RESERVE_MB=1024");
             env.add("DM_MEM_RSSLOG=0");
             // D2N, 30 fps on 8 GB: textures without their three finest levels (a quarter of the memory per level left out: no churn, softer up close), and no upscaler
             // pass on the GPU (added after GameUpscaler.env: the later line wins)
