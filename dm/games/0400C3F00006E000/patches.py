@@ -12,6 +12,9 @@ _MKW_SIZE = 41   # OBS_MKW_SIZE in dm/host/dm.h
 # 1.8.0 main: the game's own scene sizes (dm/host/android/mkw_size.c). One observation gate right after the boot code (main+0xb879f0) has filled the gsys config's table of
 # screen and 3D sizes from GamePerformanceGraphicsConfigGParam; the callback logs them and, with DM_MKW_SCENE_PCT below 100, scales the 3D ones
 _MKW_GFXCFG = 42   # OBS_MKW_GFXCFG in dm/host/dm.h
+# 1.8.0 main: the four light rig limits passed to the renderer made at boot (main+0xb88c60; dm/host/android/mkw_size.c). A gate after each load of a limit into w2 (which one in
+# the parameter bits 8 up); the callback logs it and, with DM_MKW_LIGHT_PCT below 100, lowers it
+_MKW_LIGHTS = 43   # OBS_MKW_LIGHTS in dm/host/dm.h
 OBS = {
   'd00e4f399e411d0613aa8d26b1c02fef': [
     (0x8a6d8, _MKW_WIDE | 8 << 8, 'bd00b100', 'layer camera aspect store (str s0,[x8,#0xb0], the viewport width over height); x8 the sead::PerspectiveProjection, s0 widened before the store'),
@@ -20,6 +23,10 @@ OBS = {
     (0x1805f18, _MKW_WIDE | 2 << 13, 'a90d22c8', 'nn::ui2d text setup, before its bl to the same getter; x0 pointed at a scaled copy, pane in x21'),
     (0x17f5088, _MKW_WIDE | 3 << 13, '4f809027', 'view-projection product made on the CPU, after ldp q0,q4,[x21,#0x10]; q0 (x row) or q4 (y row) scaled'),
     (0xb87e88, _MKW_GFXCFG, 'b21603e8', 'gsys config fill: mov x8,#0x40000000400 right after the last store of the screen / 3D size table (x19 the config, table at +0x2d8)'),
+    (0xb88d10, _MKW_LIGHTS | 0 << 8, '910062c0', 'renderer options: add x0,x22,#0x18 after ldr w2,[x0] of MaxPointLightRig (getter main+0xb88250)'),
+    (0xb88d34, _MKW_LIGHTS | 1 << 8, '910062c0', 'the same after MaxPointLightRigObject (getter main+0xb88190)'),
+    (0xb88d58, _MKW_LIGHTS | 2 << 8, '910062c0', 'the same after MaxSpotLightRig (getter main+0xb881f0)'),
+    (0xb88d7c, _MKW_LIGHTS | 3 << 8, '910062c0', 'the same after MaxSpotLightRigObject (getter main+0xb88130)'),
     (0x4719a0, _MKW_SIZE, 'f9000a6b', 'display manager: str x11,[x19,#0x10], the scenes\' size just computed (w8 width, w10 height, x11 both; the class and the window crop follow it)'),
   ],
 }
@@ -35,4 +42,7 @@ BINDING = [
     {'what': 'scene size tiers: the 3D scene sizes of the game\'s own Middle / Low tiers scaled down at boot (DM_MKW_SCENE_PCT)', 'now': 'build', 'goal': 'game', 'purpose': 'rendering',
      'why': 'the table is filled once by a function of this build from GamePerformanceGraphicsConfigGParam; its address and the config offsets are this build\'s',
      'blocked': 'one build on hand; the function could be found by the resource paths it writes (Lib/gsys/gsys_resource..., Env/Default...)'},
+    {'what': 'light rig limits: the renderer made at boot given fewer lights (DM_MKW_LIGHT_PCT)', 'now': 'build', 'goal': 'game', 'purpose': 'rendering',
+     'why': 'four loads in one function of this build, right after the GParam getters',
+     'blocked': 'one build on hand; the getters could be found from the GParam\'s serializer (field names)'},
 ]

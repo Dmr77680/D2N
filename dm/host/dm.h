@@ -135,7 +135,8 @@ enum { OBS_UE_MALLOC = 21,                                       // Unreal's FMa
        OBS_MTF_GLYPH = 40,                                              // Mario Tennis Fever (nro0 1.1.1): the glyph upload's store that marks the dirty-rect ring consumed (android/mtf_glyph.c)
        OBS_MKW_SIZE = 41,                                               // Mario Kart World (main 1.8.0): its scenes' size just computed from the operation mode's base and the graphics scale's factor, before it is stored (android/mkw_size.c)
        OBS_MKW_GFXCFG = 42,                                             // Mario Kart World (main 1.8.0): the gsys system config's table of screen and 3D sizes just filled from GamePerformanceGraphicsConfigGParam (android/mkw_size.c)
-       OBS_MAX = 43 };   // 28-30 are Pokopia's camera gates on its own branch (android/pkp_aspect.c)
+       OBS_MKW_LIGHTS = 43,                                             // Mario Kart World (main 1.8.0): a light rig limit of GamePerformanceGraphicsConfigGParam just loaded for the renderer made at boot (which in the parameter bits 8 up; android/mkw_size.c)
+       OBS_MAX = 44 };   // 28-30 are Pokopia's camera gates on its own branch (android/pkp_aspect.c)
 // A gate number's bits from 8 up are a parameter for its callback (OBS_REGION_GOT: the register that holds the address). Callbacks read the registers; a write to x0–x29 takes
 // effect when the gate returns (entry.S restores them from the frame), which OBS_STDALLOC_INIT and OBS_UE_REGION do
 void gate_obs_set(int id, void (*fn)(uint64_t *regs, int param));

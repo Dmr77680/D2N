@@ -30,6 +30,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | `build` → `engine` | the framework's fixed steps per frame (its mode and step count), written for the frame rate cap: 30 and 20 fps at full game speed | frame rate | gap | judgement | 1 | `fps_steps`: [Mario Kart World](../../dm/games/0400C3F00006E000/README.md) | the framework at a fixed global per main build; a fingerprint of its frame function (the step pick from the mode, then the update loop over the count and the present interval set to it) could find it in the game's updates |
 | `build` → `sdk` | VammManager node area and alignment, SDK 4.4.0 (9de92bad) | address space | blocked: one game ships it | judgement | — | [sdk_patches.py](../../dm/tools/sdk_patches.py) | an older implementation no rule covers (its large regions aligned to 32 MB, not the rules' 2 MB); a rule once a second game ships it |
 | `build` → `game` | camera aspect and 2D layer: the 3D cameras and the UI follow the picture shape (Game settings > Aspect ratio) | rendering | blocked: one build on hand; the aspect store and the getter calls could be found by function fingerprint | judgement | 1 | [Mario Kart World](../../dm/games/0400C3F00006E000/README.md) | sead::PerspectiveProjection and nn::ui2d::DrawInfo are the same in every title of this engine, but the five sites are fixed addresses of this build |
+| `build` → `game` | light rig limits: the renderer made at boot given fewer lights (DM_MKW_LIGHT_PCT) | rendering | blocked: one build on hand; the getters could be found from the GParam's serializer (field names) | judgement | 1 | [Mario Kart World](../../dm/games/0400C3F00006E000/README.md) | four loads in one function of this build, right after the GParam getters |
 | `build` → `game` | Mario Kart World camera and 2D layer aspect callback in main 1.8.0 | rendering | blocked: one build on hand; the aspect stores and the getter calls could be found by function fingerprint | judgement | 1 | [Mario Kart World](../../dm/games/0400C3F00006E000/README.md) | the callback reads sead's PerspectiveProjection fields and nn::ui2d's DrawInfo matrix, the same in every title of this engine, but its five gates (two camera aspect stores, two projection getter calls and one rows read) are fixed addresses of this build |
 | `build` → `game` | scene size tiers: the 3D scene sizes of the game's own Middle / Low tiers scaled down at boot (DM_MKW_SCENE_PCT) | rendering | blocked: one build on hand; the function could be found by the resource paths it writes (Lib/gsys/gsys_resource..., Env/Default...) | judgement | 1 | [Mario Kart World](../../dm/games/0400C3F00006E000/README.md) | the table is filled once by a function of this build from GamePerformanceGraphicsConfigGParam; its address and the config offsets are this build's |
 | `build` → `game` | scene size: the scenes drawn below the smallest size the graphics scales give (Game settings > Resolution, Phone 540p) | rendering | blocked: one build on hand; the store could be found by function fingerprint (the size classes 640x480 ... 3840x2160 compared right after it) | judgement | 1 | [Mario Kart World](../../dm/games/0400C3F00006E000/README.md) | the size is computed from the display manager's own tables of mode bases and scale factors; the store is a fixed address of this build |
@@ -39,7 +40,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 
 | Game | Cuts | Gates | Frame-step and stub sites | Function-matched rules | Host rows | Binding |
 |---|---|---|---|---|---|---|
-| [Mario Kart World](#mario-kart-world) | 0 | 7 | 0 | 0 | 2 | `build` → `game` ×4 |
+| [Mario Kart World](#mario-kart-world) | 0 | 11 | 0 | 0 | 2 | `build` → `game` ×5 |
 
 ## Games
 
@@ -50,15 +51,20 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 - **`build` → `game`**, rendering, blocked: one build on hand; the aspect store and the getter calls could be found by function fingerprint, judgement: camera aspect and 2D layer: the 3D cameras and the UI follow the picture shape (Game settings > Aspect ratio). Sead::PerspectiveProjection and nn::ui2d::DrawInfo are the same in every title of this engine, but the five sites are fixed addresses of this build
 - **`build` → `game`**, rendering, blocked: one build on hand; the store could be found by function fingerprint (the size classes 640x480 ... 3840x2160 compared right after it), judgement: scene size: the scenes drawn below the smallest size the graphics scales give (Game settings > Resolution, Phone 540p). The size is computed from the display manager's own tables of mode bases and scale factors; the store is a fixed address of this build
 - **`build` → `game`**, rendering, blocked: one build on hand; the function could be found by the resource paths it writes (Lib/gsys/gsys_resource..., Env/Default...), judgement: scene size tiers: the 3D scene sizes of the game's own Middle / Low tiers scaled down at boot (DM_MKW_SCENE_PCT). The table is filled once by a function of this build from GamePerformanceGraphicsConfigGParam; its address and the config offsets are this build's
+- **`build` → `game`**, rendering, blocked: one build on hand; the getters could be found from the GParam's serializer (field names), judgement: light rig limits: the renderer made at boot given fewer lights (DM_MKW_LIGHT_PCT). Four loads in one function of this build, right after the GParam getters
 - **`build` → `game`**, rendering, blocked: one build on hand; the aspect stores and the getter calls could be found by function fingerprint, judgement: Mario Kart World camera and 2D layer aspect callback in main 1.8.0. The callback reads sead's PerspectiveProjection fields and nn::ui2d's DrawInfo matrix, the same in every title of this engine, but its five gates (two camera aspect stores, two projection getter calls and one rows read) are fixed addresses of this build
 
-- **1.8.0 `main`** `d00e4f39…` ([patches.py:16](../../dm/games/0400C3F00006E000/patches.py#L16))
+- **1.8.0 `main`** `d00e4f39…` ([patches.py:19](../../dm/games/0400C3F00006E000/patches.py#L19))
   - gate 2081 at `+0x8a6d8`: layer camera aspect store (str s0,[x8,#0xb0], the viewport width over height); x8 the sead::PerspectiveProjection, s0 widened before the store
   - gate 2849 at `+0x8a788`: the same store in the second copy of the loop (str s0,[x11,#0xb0]); x11 the projection
   - gate 8225 at `+0x17f3c1c`: nn::ui2d draw constant-buffer setup, before its bl to DrawInfo's projection getter (main+0x17ed900); x0 pointed at a scaled copy of the 16:9 projection
   - gate 16417 at `+0x1805f18`: nn::ui2d text setup, before its bl to the same getter; x0 pointed at a scaled copy, pane in x21
   - gate 24609 at `+0x17f5088`: view-projection product made on the CPU, after ldp q0,q4,[x21,#0x10]; q0 (x row) or q4 (y row) scaled
   - gate 42 at `+0xb87e88`: gsys config fill: mov x8,#0x40000000400 right after the last store of the screen / 3D size table (x19 the config, table at +0x2d8)
+  - gate 43 at `+0xb88d10`: renderer options: add x0,x22,#0x18 after ldr w2,[x0] of MaxPointLightRig (getter main+0xb88250)
+  - gate 299 at `+0xb88d34`: the same after MaxPointLightRigObject (getter main+0xb88190)
+  - gate 555 at `+0xb88d58`: the same after MaxSpotLightRig (getter main+0xb881f0)
+  - gate 811 at `+0xb88d7c`: the same after MaxSpotLightRigObject (getter main+0xb88130)
   - gate 41 at `+0x4719a0`: display manager: str x11,[x19,#0x10], the scenes' size just computed (w8 width, w10 height, x11 both; the class and the window crop follow it)
   - host [mkw_size.c:31](../../dm/host/android/mkw_size.c#L31): build check
   - host [mkw_wide.c:33](../../dm/host/android/mkw_wide.c#L33): build check

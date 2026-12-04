@@ -162,4 +162,39 @@ static void mkw_gfxcfg_gate(uint64_t *r, int param) {
         }
 }
 
-__attribute__((constructor)) static void mkw_size_attach(void) { gate_obs_set(OBS_MKW_SIZE, mkw_size_gate); gate_obs_set(OBS_MKW_GFXCFG, mkw_gfxcfg_gate); }
+// The light rig limits (found 2026-12-04). main+0xb88c60 makes a renderer at boot and passes it, as options (main+0xb88c20: key, value), the four limits of the same GParam:
+// MaxPointLightRig (+0x3c), MaxPointLightRigObject (+0x40), MaxSpotLightRig (+0x44), MaxSpotLightRigObject (+0x48), each `ldr w2,[x0]` right after its getter. They are the
+// only other fields of the GParam the game reads (LODDistanceRatio and the foliage limit are never read at run time in 1.8.0). A gate sits on the instruction after each load
+// (`add x0,x22,#0x18`, position independent; which limit in the parameter bits 8 up): it logs the value and, with DM_MKW_LIGHT_PCT between 25 and 99, gives the renderer that
+// percent of it (rounded down, at least 1). Lights are drawn, not simulated: nothing a race or an online session shares depends on them. The traffic counts (Object
+// sub-config) are left alone on purpose: traffic cars take part in races, and a count of one's own could put an online race out of step with the others'.
+static const char *const g_light_names[4] = { "point light rigs", "point light rigs on objects", "spot light rigs", "spot light rigs on objects" };
+
+static int light_pct(void) {
+    const char *e = getenv("DM_MKW_LIGHT_PCT");
+    int v = e ? atoi(e) : 100;
+    return v >= 25 && v < 100 ? v : 100;
+}
+
+static uint32_t light_scaled(uint32_t v, int pct) {
+    if (pct >= 100 || v == 0 || v > 4096) return v;   // the game's own, or not a count
+    uint32_t n = v * (uint32_t)pct / 100;
+    return n ? n : 1;
+}
+
+static void mkw_lights_gate(uint64_t *r, int param) {
+    if (!build_ok()) return;
+    int which = param & 3;
+    uint32_t v = (uint32_t)r[2], n = light_scaled(v, light_pct());
+    if (n != v) {
+        r[2] = n;   // w2, the option's value (a 32-bit write clears the upper half, as the load did)
+        LOG("mkw lights: %s %u -> %u (DM_MKW_LIGHT_PCT)", g_light_names[which], v, n);
+    } else
+        LOG("mkw lights: %s %u", g_light_names[which], v);
+}
+
+__attribute__((constructor)) static void mkw_size_attach(void) {
+    gate_obs_set(OBS_MKW_SIZE, mkw_size_gate);
+    gate_obs_set(OBS_MKW_GFXCFG, mkw_gfxcfg_gate);
+    gate_obs_set(OBS_MKW_LIGHTS, mkw_lights_gate);
+}

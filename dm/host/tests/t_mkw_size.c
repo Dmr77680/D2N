@@ -119,6 +119,29 @@ static void cfg_other_build(void) {
     setenv("DM_MKW_SCENE_PCT", "75", 1); cfg_fill(); memcpy(before, g_cfg, sizeof g_cfg); cfg_run(); assert(!memcmp(before, g_cfg, sizeof g_cfg));
 }
 
+// The light rig limits: w2 (x2) after each load; unset the game's own, DM_MKW_LIGHT_PCT 25-99 lowers it (at least 1), other registers untouched
+static uint64_t light_run(uint64_t v, int which) {
+    uint64_t r[100]; for (int i = 0; i < 100; i++) r[i] = 0x1111u * (uint64_t)i;
+    r[2] = v;
+    callbacks[OBS_MKW_LIGHTS](r, which);
+    for (int i = 0; i < 100; i++) if (i != 2) assert(r[i] == 0x1111u * (uint64_t)i);
+    return r[2];
+}
+static void light_cases(void) {
+    setup(MKW_MAIN_BUILD);
+    unsetenv("DM_MKW_LIGHT_PCT"); assert(light_run(32, 0) == 32 && light_run(8, 3) == 8);
+    setenv("DM_MKW_LIGHT_PCT", "100", 1); assert(light_run(32, 1) == 32);
+    setenv("DM_MKW_LIGHT_PCT", "10", 1); assert(light_run(32, 1) == 32);    // out of range: the game's own
+    setenv("DM_MKW_LIGHT_PCT", "50", 1); assert(light_run(32, 0) == 16 && light_run(7, 2) == 3 && light_run(1, 3) == 1 && light_run(0, 1) == 0);
+    assert(light_run(5000, 0) == 5000);                                       // not a count: left alone
+    setenv("DM_MKW_LIGHT_PCT", "25", 1); assert(light_run(3, 0) == 1);       // never below 1
+    unsetenv("DM_MKW_LIGHT_PCT");
+}
+static void light_other_build(void) {
+    setup("00000000000000000000000000000000");
+    setenv("DM_MKW_LIGHT_PCT", "50", 1); assert(light_run(32, 0) == 32);
+}
+
 static void in_child(void (*fn)(void), const char *what) {
     fflush(stdout);
     pid_t p = fork();
@@ -135,6 +158,9 @@ int main(void) {
     assert(callbacks[OBS_MKW_GFXCFG]);
     in_child(cfg_cases, "config table: the scene sizes scaled by DM_MKW_SCENE_PCT, the screens and the rest untouched");
     in_child(cfg_other_build, "config table, another main build: nothing written");
+    assert(callbacks[OBS_MKW_LIGHTS]);
+    in_child(light_cases, "light rig limits: lowered by DM_MKW_LIGHT_PCT, nothing else written");
+    in_child(light_other_build, "light rig limits, another main build: nothing written");
     printf("t_mkw_size: OK\n");
     return 0;
 }
