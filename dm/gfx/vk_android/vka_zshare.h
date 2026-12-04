@@ -9,7 +9,7 @@
 #include <string.h>
 
 enum { VKZ_KEY = 128 };
-typedef struct { uint8_t key[VKZ_KEY]; uint32_t klen; uint64_t h, size; int refs; } vkz_ent;
+typedef struct { uint8_t key[VKZ_KEY]; uint32_t klen; uint64_t h, size; int refs; uint32_t mt1; } vkz_ent;   // mt1: the memory type + 1 (0: not set), for vkz_ref_fit
 typedef struct { vkz_ent *e; int n, cap; uint64_t made, owned; } vkz_tab;   // made: allocations ever made; owned: images that left their entry for memory of their own (vkz_note_own)
 
 // An image is a candidate when it is dense (no residency image), single-sampled, not 3D, not block-compressed, not linear and not a display (window) texture, and its storage
@@ -48,6 +48,18 @@ static inline int vkz_unref(vkz_tab *t, uint64_t h) {
     t->e[i] = t->e[--t->n];
     return 1;
 }
+// Across create infos (DM_VK_ZSHARE_ANY, default on): an image no entry of its own key takes is bound to any entry of its memory type whose allocation is at least its size
+// (the smallest such). Its bytes there are zeros, as in an allocation of its own: an image reads only its own range from offset 0, so another layout bound to the same
+// zeroed memory changes nothing it reads, and the first write still moves it to memory of its own. Mario Kart World 1.8.0 makes three such allocations that nothing ever
+// writes (342.3 MiB for its 8192² RG16 targets, 341.2 MiB for the 16384² R8 ones, 171.8 MiB for the 8192² RGBA8 ones: 855 MiB of a Retroid Pocket 5's 7.5 GiB, where the
+// black box read 120-420 MiB of MemAvailable for a 38-minute session); the largest is made first, so the other two fit in it: 513 MiB less. Sets the entry's type (mt)
+static inline int vkz_ref_fit(vkz_tab *t, uint32_t mt, uint64_t size) {
+    int b = -1;
+    for (int i = 0; i < t->n; i++) if (t->e[i].mt1 == mt + 1 && t->e[i].size >= size && (b < 0 || t->e[i].size < t->e[b].size)) b = i;
+    if (b >= 0) t->e[b].refs++;
+    return b;
+}
+static inline void vkz_set_type(vkz_tab *t, int i, uint32_t mt) { if (i >= 0 && i < t->n) t->e[i].mt1 = mt + 1; }
 static inline void vkz_note_own(vkz_tab *t) { t->owned++; }
 // The table now: images bound, allocations, their bytes, and the bytes they save (each image beyond an allocation's first would have had its own)
 static inline void vkz_stats(const vkz_tab *t, uint64_t *images, uint64_t *allocs, uint64_t *bytes, uint64_t *saved) {

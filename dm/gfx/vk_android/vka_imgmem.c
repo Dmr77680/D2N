@@ -98,6 +98,10 @@ VkResult vka_imem_bind_zero(VkImage img, uint32_t type, const VkMemoryRequiremen
     }
     pthread_mutex_lock(&g_imu);
     int i = vkz_ref(&Z, key, klen);
+    if (i < 0 && VKA_ENV("DM_VK_ZSHARE_ANY", 1)) {   // no entry of its key: any zeroed allocation of its type that is large enough (vka_zshare.h vkz_ref_fit)
+        i = vkz_ref_fit(&Z, type, mr->size);
+        if (i >= 0) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 16) VLOG("zero-shared memory: an image of %.1f MiB bound to the %.1f MiB zeroed allocation of another create info (DM_VK_ZSHARE_ANY=0: its own)", mr->size / 1048576.0, Z.e[i].size / 1048576.0); }
+    }
     VkDeviceMemory dm = i >= 0 ? (VkDeviceMemory)(uintptr_t)Z.e[i].h : VK_NULL_HANDLE;
     pthread_mutex_unlock(&g_imu);
     VkResult r;
@@ -105,7 +109,7 @@ VkResult vka_imem_bind_zero(VkImage img, uint32_t type, const VkMemoryRequiremen
         VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .allocationSize = mr->size, .memoryTypeIndex = type};
         if ((r = vk.vkAllocateMemory(V.dev, &ai, NULL, &dm))) return r;
         if ((r = vk.vkBindImageMemory(V.dev, img, dm, 0))) { vk.vkFreeMemory(V.dev, dm, NULL); return r; }
-        pthread_mutex_lock(&g_imu); int k = vkz_add(&Z, key, klen, (uint64_t)(uintptr_t)dm, mr->size); pthread_mutex_unlock(&g_imu);
+        pthread_mutex_lock(&g_imu); int k = vkz_add(&Z, key, klen, (uint64_t)(uintptr_t)dm, mr->size); vkz_set_type(&Z, k, type); pthread_mutex_unlock(&g_imu);
         if (k < 0) { m->dm = dm; return VK_SUCCESS; }   // no room in the table: the allocation is this image's own (size 0: freed outside the stats)
         *fresh = 1;
     } else if ((r = vk.vkBindImageMemory(V.dev, img, dm, 0))) {

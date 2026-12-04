@@ -57,6 +57,20 @@ int main(void) {
     CHECK(im == 3 && al == 3 && sv == 0 && t.made == 4 && t.owned == 2, "stats after: %llu images, %llu allocations, %llu made, %llu owned", (unsigned long long)im, (unsigned long long)al,
           (unsigned long long)t.made, (unsigned long long)t.owned);
     CHECK(vkz_add(&t, &r8, VKZ_KEY + 1, 999, 1) < 0 && vkz_ref(&t, &r8, VKZ_KEY + 1) < 0, "a key longer than VKZ_KEY is refused");
+    // across create infos (vkz_ref_fit): Mario Kart World 1.8.0's three zeroed allocations, the largest first
+    { vkz_tab u = {0}; key a8 = {0x400, 77, 8192, 8192, 5, 0x17}, b8 = {0x400, 9, 16384, 16384, 6, 0x17}, c8 = {0x400, 37, 8192, 8192, 5, 0x17};
+      int k = vkz_add(&u, &a8, sizeof a8, 501, (uint64_t)(342.3 * MIB)); vkz_set_type(&u, k, 1);
+      int i1 = vkz_ref(&u, &b8, sizeof b8); if (i1 < 0) i1 = vkz_ref_fit(&u, 1, (uint64_t)(341.2 * MIB));
+      int i2 = vkz_ref(&u, &c8, sizeof c8); if (i2 < 0) i2 = vkz_ref_fit(&u, 1, (uint64_t)(171.8 * MIB));
+      CHECK(i1 == k && i2 == k && u.n == 1 && u.e[k].refs == 3, "the 341.2 and 171.8 MiB images take the 342.3 MiB allocation: one allocation, 3 images");
+      CHECK(vkz_ref_fit(&u, 2, MIB) < 0, "another memory type: none");
+      CHECK(vkz_ref_fit(&u, 1, 400 * MIB) < 0, "larger than every allocation: none (an allocation of its own)");
+      int k2 = vkz_add(&u, &c8, sizeof c8, 502, 200 * MIB); vkz_set_type(&u, k2, 1);
+      int i3 = vkz_ref_fit(&u, 1, 150 * MIB); CHECK(i3 == k2, "the smallest that fits is taken");
+      CHECK(vkz_unref(&u, 501) == 0 && vkz_unref(&u, 501) == 0 && vkz_unref(&u, 501) == 1, "the shared allocation goes with its last image, whatever its key");
+      vkz_tab w = {0}; int kw = vkz_add(&w, &a8, sizeof a8, 601, MIB);
+      CHECK(vkz_ref_fit(&w, 0, MIB / 2) < 0 && kw == 0, "an entry whose type was never set is never taken across keys");
+      free(u.e); free(w.e); }
     // many keys: the table grows
     for (uint32_t i = 0; i < 1000; i++) { key k = {0x400, 9, 64 + i, 64, 1, 0x17}; uint64_t hh; bind(&t, &k, 4 * MIB, &nh, &hh); }
     vkz_stats(&t, &im, &al, NULL, NULL);
