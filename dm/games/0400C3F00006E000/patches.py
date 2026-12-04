@@ -9,6 +9,9 @@ _MKW_WIDE = 33   # OBS_MKW_WIDE in dm/host/dm.h
 # 1.8.0 main: the scenes drawn below what the graphics scales give (Game settings > Resolution 960x540; dm/host/android/mkw_size.c). One observation gate on the store of the size
 # the display manager just computed (w8 width, w10 height, x11 both); the callback does nothing unless the launcher set DM_GRAPHICS_SIZE smaller than the game's pick
 _MKW_SIZE = 41   # OBS_MKW_SIZE in dm/host/dm.h
+# 1.8.0 main: the game's own scene sizes (dm/host/android/mkw_size.c). One observation gate right after the boot code (main+0xb879f0) has filled the gsys config's table of
+# screen and 3D sizes from GamePerformanceGraphicsConfigGParam; the callback logs them and, with DM_MKW_SCENE_PCT below 100, scales the 3D ones
+_MKW_GFXCFG = 42   # OBS_MKW_GFXCFG in dm/host/dm.h
 OBS = {
   'd00e4f399e411d0613aa8d26b1c02fef': [
     (0x8a6d8, _MKW_WIDE | 8 << 8, 'bd00b100', 'layer camera aspect store (str s0,[x8,#0xb0], the viewport width over height); x8 the sead::PerspectiveProjection, s0 widened before the store'),
@@ -16,6 +19,7 @@ OBS = {
     (0x17f3c1c, _MKW_WIDE | 1 << 13, 'bd00df20', 'nn::ui2d draw constant-buffer setup, before its bl to DrawInfo\'s projection getter (main+0x17ed900); x0 pointed at a scaled copy of the 16:9 projection'),
     (0x1805f18, _MKW_WIDE | 2 << 13, 'a90d22c8', 'nn::ui2d text setup, before its bl to the same getter; x0 pointed at a scaled copy, pane in x21'),
     (0x17f5088, _MKW_WIDE | 3 << 13, '4f809027', 'view-projection product made on the CPU, after ldp q0,q4,[x21,#0x10]; q0 (x row) or q4 (y row) scaled'),
+    (0xb87e88, _MKW_GFXCFG, 'b21603e8', 'gsys config fill: mov x8,#0x40000000400 right after the last store of the screen / 3D size table (x19 the config, table at +0x2d8)'),
     (0x4719a0, _MKW_SIZE, 'f9000a6b', 'display manager: str x11,[x19,#0x10], the scenes\' size just computed (w8 width, w10 height, x11 both; the class and the window crop follow it)'),
   ],
 }
@@ -28,4 +32,7 @@ BINDING = [
     {'what': 'scene size: the scenes drawn below the smallest size the graphics scales give (Game settings > Resolution, Phone 540p)', 'now': 'build', 'goal': 'game', 'purpose': 'rendering',
      'why': 'the size is computed from the display manager\'s own tables of mode bases and scale factors; the store is a fixed address of this build',
      'blocked': 'one build on hand; the store could be found by function fingerprint (the size classes 640x480 ... 3840x2160 compared right after it)'},
+    {'what': 'scene size tiers: the 3D scene sizes of the game\'s own Middle / Low tiers scaled down at boot (DM_MKW_SCENE_PCT)', 'now': 'build', 'goal': 'game', 'purpose': 'rendering',
+     'why': 'the table is filled once by a function of this build from GamePerformanceGraphicsConfigGParam; its address and the config offsets are this build\'s',
+     'blocked': 'one build on hand; the function could be found by the resource paths it writes (Lib/gsys/gsys_resource..., Env/Default...)'},
 ]

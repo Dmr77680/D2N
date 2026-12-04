@@ -26,6 +26,7 @@
 #include "dm.h"
 #include <stdatomic.h>
 #include <string.h>
+#include <stdlib.h>
 
 #define MKW_MAIN_BUILD "d00e4f399e411d0613aa8d26b1c02fef"
 enum { M_SIZE = 0x10, M_CROP = 0x228, M_OTHER = 0x230, M_INDEX = 0x25f, T_TABLE = 0xd0, T_STRIDE = 0xa8, E_BASE = 4, E_FIXED = 0x44, E_FACTORS = 0x84, NENT = 2 };   // two entries: the next field after them is +0x220 (the crop at +0x228)
@@ -85,4 +86,55 @@ static void mkw_size_gate(uint64_t *r, int param) {
     r[11] = (uint64_t)(uint32_t)w | (uint64_t)(uint32_t)h << 32;   // x11, what the store writes to this+0x10 (the mode entry's +0x44 is left as it is: see the top)
 }
 
-__attribute__((constructor)) static void mkw_size_attach(void) { gate_obs_set(OBS_MKW_SIZE, mkw_size_gate); }
+// The game's own resolution tiers (found 2026-12-04). main+0xb879f0, a virtual function that fills the gsys system config at boot (x1, then x19: the resource paths at +0,
+// +0x70 ... +0x230, then the sizes from +0x2a0), reads game::GamePerformanceGraphicsConfigGParam (its getters main+0xb87ef0 ... main+0xb88590, each a field or its parent's):
+// heights, capped at 2160, each stored with a width of (height / 9) * 16 as one width | height << 32 pair. The pairs make a table at config+0x2d8, two tiers (Middle, then Low:
+// +0x30) of three screen splits (one, two, four: +0x10) of two sizes (the screen, then the 3D scene: +8). Their defaults are Middle 3840x2160 screen and 2560x1440 scene, Low
+// 1920x1080 for both; the display manager's mode bases (the table above: console 2560x1440, handheld 1920x1080) are the Middle and Low one-screen scene sizes, and its scales
+// (1, 4/5, 2/3) multiply them. The getters have no other caller than that function (and the GParam's own serializer), so the scene sizes reach the game only through this table.
+//
+// The gate sits right after the last store into the table (main+0xb87e88, `mov x8,#0x40000000400`, position independent), so it sees every pair the game picked. It logs them,
+// and with DM_MKW_SCENE_PCT between 50 and 99 it scales the six scene sizes (never the screen sizes) by that percent, a height rounded down to a multiple of 18 and a width of
+// (height / 9) * 16 as the game computes it: 75 gives a handheld base of 1440x810, so 960x540 at the game's smallest scale. Everything the game sizes from these bases is then
+// made from the smaller size by the game itself, as if the parameter file had said so (unlike the store gate above, which changes one result after the bases were set).
+enum { C_TABLE = 0x2d8, C_TIER = 0x30, C_SPLIT = 0x10, C_SCENE = 8 };
+
+static int scene_pct(void) {
+    const char *e = getenv("DM_MKW_SCENE_PCT");
+    int v = e ? atoi(e) : 100;
+    return v >= 50 && v < 100 ? v : 100;
+}
+
+// One size pair scaled by pct percent, the way the game makes a pair from a height: the new pair, or 0 for a pair that is not one of the game's
+static uint64_t scene_scaled(uint64_t pair, int pct) {
+    uint32_t w = (uint32_t)pair, h = (uint32_t)(pair >> 32);
+    if (!h || h > 2160 || w != h / 9 * 16) return 0;
+    uint32_t nh = h * (uint32_t)pct / 100 / 18 * 18;
+    if (nh < 360) nh = 360;
+    if (nh >= h) return 0;
+    return (uint64_t)(nh / 9 * 16) | (uint64_t)nh << 32;
+}
+
+static void mkw_gfxcfg_gate(uint64_t *r, int param) {
+    (void)param;
+    if (!build_ok()) return;
+    uint64_t cfg = r[19];
+    if (!cfg || (cfg & 7)) return;
+    static const char *const tier[2] = { "middle", "low" }, *const split[3] = { "one screen", "two screens", "four screens" };
+    int pct = scene_pct();
+    for (int t = 0; t < 2; t++)
+        for (int s = 0; s < 3; s++) {
+            uint64_t a = cfg + C_TABLE + (uint64_t)t * C_TIER + (uint64_t)s * C_SPLIT, screen, scene;
+            memcpy(&screen, (const void *)(uintptr_t)a, 8);
+            memcpy(&scene, (const void *)(uintptr_t)(a + C_SCENE), 8);
+            uint64_t n = pct < 100 ? scene_scaled(scene, pct) : 0;
+            if (n) {
+                memcpy((void *)(uintptr_t)(a + C_SCENE), &n, 8);
+                LOG("mkw size: %s tier, %s: screen %ux%u, scene %ux%u -> %ux%u (%d %%)", tier[t], split[s], (uint32_t)screen, (uint32_t)(screen >> 32), (uint32_t)scene,
+                    (uint32_t)(scene >> 32), (uint32_t)n, (uint32_t)(n >> 32), pct);
+            } else
+                LOG("mkw size: %s tier, %s: screen %ux%u, scene %ux%u", tier[t], split[s], (uint32_t)screen, (uint32_t)(screen >> 32), (uint32_t)scene, (uint32_t)(scene >> 32));
+        }
+}
+
+__attribute__((constructor)) static void mkw_size_attach(void) { gate_obs_set(OBS_MKW_SIZE, mkw_size_gate); gate_obs_set(OBS_MKW_GFXCFG, mkw_gfxcfg_gate); }

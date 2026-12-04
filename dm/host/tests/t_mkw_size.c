@@ -74,6 +74,46 @@ static void other_build(void) {
     g_w = 960; g_h = 540; run(1280, 720, PACK(1280, 720), &a, &b, &c); assert(a == 1280 && b == 720 && c == PACK(1280, 720));
 }
 
+// The config table gate (main+0xb879f0's table at +0x2d8): the defaults the game would store (Middle 3840x2160 / 2560x1440, Low 1920x1080 / 1920x1080, each split alike)
+static _Alignas(16) unsigned char g_cfg[0x400];
+static void cfg_fill(void) {
+    memset(g_cfg, 0xee, sizeof g_cfg);
+    for (int t = 0; t < 2; t++)
+        for (int s = 0; s < 3; s++) {
+            uint64_t screen = t ? PACK(1920, 1080) : PACK(3840, 2160), scene = t ? PACK(1920, 1080) : PACK(2560, 1440);
+            memcpy(g_cfg + C_TABLE + t * C_TIER + s * C_SPLIT, &screen, 8);
+            memcpy(g_cfg + C_TABLE + t * C_TIER + s * C_SPLIT + C_SCENE, &scene, 8);
+        }
+}
+static uint64_t cfg_at(int t, int s, int scene) { uint64_t v; memcpy(&v, g_cfg + C_TABLE + t * C_TIER + s * C_SPLIT + (scene ? C_SCENE : 0), 8); return v; }
+static void cfg_run(void) { uint64_t r[100]; memset(r, 0, sizeof r); r[19] = (uintptr_t)g_cfg; callbacks[OBS_MKW_GFXCFG](r, 0); }
+
+static void cfg_cases(void) {
+    setup(MKW_MAIN_BUILD);
+    unsigned char before[sizeof g_cfg];
+    unsetenv("DM_MKW_SCENE_PCT"); cfg_fill(); memcpy(before, g_cfg, sizeof g_cfg); cfg_run(); assert(!memcmp(before, g_cfg, sizeof g_cfg));   // unset: read only
+    setenv("DM_MKW_SCENE_PCT", "100", 1); cfg_run(); assert(!memcmp(before, g_cfg, sizeof g_cfg));
+    setenv("DM_MKW_SCENE_PCT", "30", 1); cfg_run(); assert(!memcmp(before, g_cfg, sizeof g_cfg));    // out of range: the game's own
+    setenv("DM_MKW_SCENE_PCT", "abc", 1); cfg_run(); assert(!memcmp(before, g_cfg, sizeof g_cfg));
+    setenv("DM_MKW_SCENE_PCT", "75", 1); cfg_run();
+    for (int s = 0; s < 3; s++) {
+        assert(cfg_at(1, s, 1) == PACK(1440, 810) && cfg_at(0, s, 1) == PACK(1920, 1080));   // the scenes: handheld 1440x810 (960x540 at 2/3), console 1920x1080
+        assert(cfg_at(1, s, 0) == PACK(1920, 1080) && cfg_at(0, s, 0) == PACK(3840, 2160));   // the screens untouched
+    }
+    for (size_t i = 0; i < sizeof g_cfg; i++) if (i < C_TABLE || i >= C_TABLE + 2 * C_TIER) assert(g_cfg[i] == 0xee);   // nothing outside the table
+    cfg_fill(); setenv("DM_MKW_SCENE_PCT", "80", 1); cfg_run();
+    assert(cfg_at(1, 0, 1) == PACK(1536, 864) && cfg_at(0, 0, 1) == PACK(2048, 1152));
+    cfg_fill(); uint64_t odd = PACK(1921, 1080); memcpy(g_cfg + C_TABLE + C_TIER + C_SCENE, &odd, 8); setenv("DM_MKW_SCENE_PCT", "75", 1); cfg_run();
+    assert(cfg_at(1, 0, 1) == odd && cfg_at(1, 1, 1) == PACK(1440, 810));   // a pair the game would not make: left alone
+    assert(scene_scaled(PACK(640, 360), 50) == 0 && scene_scaled(PACK(1920, 1080), 50) == PACK(960, 540));   // never below 360 lines
+}
+
+static void cfg_other_build(void) {
+    setup("00000000000000000000000000000000");
+    unsigned char before[sizeof g_cfg];
+    setenv("DM_MKW_SCENE_PCT", "75", 1); cfg_fill(); memcpy(before, g_cfg, sizeof g_cfg); cfg_run(); assert(!memcmp(before, g_cfg, sizeof g_cfg));
+}
+
 static void in_child(void (*fn)(void), const char *what) {
     fflush(stdout);
     pid_t p = fork();
@@ -87,6 +127,9 @@ int main(void) {
     in_child(cases, "main 1.8.0: sizes below the game's pick written, others kept");
     in_child(entry, "the display manager object is never written");
     in_child(other_build, "another main build: nothing written");
+    assert(callbacks[OBS_MKW_GFXCFG]);
+    in_child(cfg_cases, "config table: the scene sizes scaled by DM_MKW_SCENE_PCT, the screens and the rest untouched");
+    in_child(cfg_other_build, "config table, another main build: nothing written");
     printf("t_mkw_size: OK\n");
     return 0;
 }
