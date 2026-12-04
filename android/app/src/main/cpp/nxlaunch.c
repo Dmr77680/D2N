@@ -113,6 +113,117 @@ static void *logcat_tail(void *p) {
     }
     return NULL;
 }
+// ---- Black box (DM_BOX, seconds between readings, default 2; 0 = off): the device's state written to the log and to storage at once, so the last reading before a
+// sudden restart of the whole device survives it. The Retroid Pocket 5 (Snapdragon 865, 8 GB) restarted during D2N sessions after 5 to 57 minutes with the PMIC's
+// "PS_HOLD (MSM controlled shutdown)" and "Hard Reset": the SoC reset itself (a kernel panic, a watchdog, or the chip's own temperature limit), and none of these
+// reaches a `dmesg -w` capture or the game's log (the kernel has no pstore there). One line every DM_BOX seconds tells them apart after the fact: the hottest sensors
+// (die temperature: a hardware reset at the chip's limit), the free memory against the kernel's reserve (allocations the kernel cannot wait for fail first there),
+// the battery's current and voltage, the GPU's clock and load. A reading costs about a millisecond on its own thread; the log is synced right after it
+typedef struct { int fd; char type[40]; int crit; } box_zone;
+static box_zone g_bz[48]; static int g_nbz;
+static int box_read_long(const char *path, long *v) {
+    char b[64]; int fd = open(path, O_RDONLY | O_CLOEXEC); if (fd < 0) return 0;
+    ssize_t n = read(fd, b, sizeof b - 1); close(fd); if (n <= 0) return 0;
+    b[n] = 0; char *e; long x = strtol(b, &e, 10); if (e == b) return 0; *v = x; return 1;
+}
+static long box_fd_long(int fd, int *ok) {
+    char b[32]; ssize_t n = pread(fd, b, sizeof b - 1, 0); *ok = n > 0; if (n <= 0) return 0; b[n] = 0; return strtol(b, NULL, 10);
+}
+static double box_c(long v) { return v > 1000 || v < -1000 ? v / 1000.0 : (double)v; }   // millidegrees (most zones) or degrees
+static int box_want(const char *t) {   // the die, memory and skin sensors; not the PMIC's limit zones (their "temp" is a level, not degrees)
+    static const char *const pre[] = {"cpu", "gpu", "ddr", "skin", "xo-therm", "quiet", "conn", "battery", "pa-therm", "sdm-therm", "aoss", "cwlan", "video", "npu", "q6-hvx", "camera", "mdm", "modem"};
+    if (strstr(t, "-lvl") || strstr(t, "bcl") || strstr(t, "vbat") || strstr(t, "ibat") || strstr(t, "soc") == t) return 0;
+    for (size_t i = 0; i < sizeof pre / sizeof *pre; i++) if (!strncmp(t, pre[i], strlen(pre[i]))) return 1;
+    return 0;
+}
+static void box_zones(void) {
+    char p[96], crit_list[600]; size_t cl = 0; crit_list[0] = 0;
+    for (int z = 0; z < 160 && g_nbz < (int)(sizeof g_bz / sizeof *g_bz); z++) {
+        snprintf(p, sizeof p, "/sys/class/thermal/thermal_zone%d/type", z);
+        int fd = open(p, O_RDONLY | O_CLOEXEC); if (fd < 0) continue;
+        char t[40]; ssize_t n = read(fd, t, sizeof t - 1); close(fd); if (n <= 0) continue;
+        t[n] = 0; char *nl = strchr(t, '\n'); if (nl) *nl = 0;
+        if (!box_want(t)) continue;
+        snprintf(p, sizeof p, "/sys/class/thermal/thermal_zone%d/temp", z);
+        int tf = open(p, O_RDONLY | O_CLOEXEC); if (tf < 0) continue;
+        int ok; long v = box_fd_long(tf, &ok); if (!ok || v <= -40000) { close(tf); continue; }   // not readable, or a sensor that reads nothing
+        box_zone *bz = &g_bz[g_nbz++]; bz->fd = tf; snprintf(bz->type, sizeof bz->type, "%s", t); bz->crit = 0;
+        for (int k = 0; k < 12; k++) {   // the zone's critical trip, if it has one: the temperature the kernel (or the chip) shuts down at
+            char tp[100], tt[24]; long tv;
+            snprintf(tp, sizeof tp, "/sys/class/thermal/thermal_zone%d/trip_point_%d_type", z, k);
+            int f2 = open(tp, O_RDONLY | O_CLOEXEC); if (f2 < 0) break;
+            ssize_t m = read(f2, tt, sizeof tt - 1); close(f2); if (m <= 0) continue; tt[m] = 0;
+            if (strncmp(tt, "critical", 8)) continue;
+            snprintf(tp, sizeof tp, "/sys/class/thermal/thermal_zone%d/trip_point_%d_temp", z, k);
+            if (box_read_long(tp, &tv) && tv > 0) { bz->crit = (int)box_c(tv); if (cl + 48 < sizeof crit_list) cl += (size_t)snprintf(crit_list + cl, sizeof crit_list - cl, "%s%s %d", cl ? ", " : "", t, bz->crit); }
+            break;
+        }
+    }
+    fprintf(stderr, "[box] %d temperature sensors read (DM_BOX)%s%s\n", g_nbz, cl ? "; critical trips (°C): " : "; no critical trip readable", crit_list);
+}
+static long box_meminfo(const char *b, const char *k) { const char *p = strstr(b, k); return p ? strtol(p + strlen(k), NULL, 10) : -1; }
+static long g_box_minfree = -1;   // the Normal zone's min watermark (kB): GFP_ATOMIC allocations fail below about half of it
+static void box_watermark(void) {
+    static char b[16384]; int fd = open("/proc/zoneinfo", O_RDONLY | O_CLOEXEC); if (fd < 0) return;
+    ssize_t n = read(fd, b, sizeof b - 1); close(fd); if (n <= 0) return; b[n] = 0;
+    char *z = strstr(b, "zone   Normal"); if (!z) return;
+    char *m = strstr(z, "min "); if (m) g_box_minfree = strtol(m + 4, NULL, 10) * 4;   // pages of 4 KiB
+}
+static void box_line(double t0) {
+    struct timespec mt, bt; clock_gettime(CLOCK_MONOTONIC, &mt); clock_gettime(CLOCK_BOOTTIME, &bt);
+    char o[900]; size_t l = 0;
+    l += (size_t)snprintf(o + l, sizeof o - l, "[box] %.0f s (kernel time %.1f):", mt.tv_sec + mt.tv_nsec / 1e9 - t0, bt.tv_sec + bt.tv_nsec / 1e9);
+    // temperatures: the hottest of each kind, and the hottest of all with its name and its critical trip
+    double cpu = -999, gpu = -999, ddr = -999, skin = -999, top = -999; const char *topn = ""; int topc = 0;
+    for (int i = 0; i < g_nbz; i++) {
+        int ok; double c = box_c(box_fd_long(g_bz[i].fd, &ok)); if (!ok) continue;
+        const char *t = g_bz[i].type;
+        if (!strncmp(t, "cpu", 3)) { if (c > cpu) cpu = c; } else if (!strncmp(t, "gpu", 3)) { if (c > gpu) gpu = c; } else if (!strncmp(t, "ddr", 3)) { if (c > ddr) ddr = c; }
+        else if (!strncmp(t, "skin", 4) || !strncmp(t, "xo-therm", 8) || !strncmp(t, "quiet", 5)) { if (c > skin) skin = c; }
+        if (c > top) { top = c; topn = t; topc = g_bz[i].crit; }
+    }
+    if (top > -999) {
+        l += (size_t)snprintf(o + l, sizeof o - l, " hottest %s %.1f °C", topn, top);
+        if (topc) l += (size_t)snprintf(o + l, sizeof o - l, " (critical at %d)", topc);
+        l += (size_t)snprintf(o + l, sizeof o - l, "; CPU %.1f, GPU %.1f, memory %.1f, skin %.1f °C;", cpu, gpu, ddr, skin);
+    } else l += (size_t)snprintf(o + l, sizeof o - l, " temperatures not readable;");
+    // battery
+    long bv, bc, btmp; char st[24] = "?";
+    { int fd = open("/sys/class/power_supply/battery/status", O_RDONLY | O_CLOEXEC); if (fd >= 0) { ssize_t n = read(fd, st, sizeof st - 1); close(fd); if (n > 0) { st[n] = 0; char *nl = strchr(st, '\n'); if (nl) *nl = 0; } } }
+    if (box_read_long("/sys/class/power_supply/battery/voltage_now", &bv) && box_read_long("/sys/class/power_supply/battery/current_now", &bc)) {
+        if (!box_read_long("/sys/class/power_supply/battery/temp", &btmp)) btmp = 0;
+        l += (size_t)snprintf(o + l, sizeof o - l, " battery %.1f °C, %.2f V, %+.2f A (%s);", btmp / 10.0, bv / 1e6, bc / 1e6, st);
+    }
+    // memory
+    { static char b[4096]; int fd = open("/proc/meminfo", O_RDONLY | O_CLOEXEC);
+      if (fd >= 0) { ssize_t n = read(fd, b, sizeof b - 1); close(fd);
+        if (n > 0) { b[n] = 0; long fr = box_meminfo(b, "MemFree:"), av = box_meminfo(b, "MemAvailable:"), st0 = box_meminfo(b, "SwapTotal:"), sf = box_meminfo(b, "SwapFree:");
+          l += (size_t)snprintf(o + l, sizeof o - l, " memory free %ld MiB (kernel reserve %ld MiB), available %ld MiB, swap used %ld of %ld MiB;", fr / 1024, g_box_minfree / 1024, av / 1024, (st0 - sf) / 1024, st0 / 1024); } } }
+    // GPU and CPU clocks
+    { long g = 0, busy = -1; box_read_long("/sys/class/kgsl/kgsl-3d0/gpuclk", &g); box_read_long("/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage", &busy);
+      l += (size_t)snprintf(o + l, sizeof o - l, " GPU %ld MHz", g / 1000000);
+      if (busy >= 0) l += (size_t)snprintf(o + l, sizeof o - l, " busy %ld %%", busy);
+      l += (size_t)snprintf(o + l, sizeof o - l, "; CPU MHz"); }
+    for (int k = 0; k < 8; k++) { char p[80]; long f; snprintf(p, sizeof p, "/sys/devices/system/cpu/cpufreq/policy%d/scaling_cur_freq", k);
+                                  if (box_read_long(p, &f) && l + 16 < sizeof o) l += (size_t)snprintf(o + l, sizeof o - l, " %ld", f / 1000); }
+    if (l + 2 < sizeof o) { o[l++] = '\n'; o[l] = 0; }
+    if (g_log_fd >= 0) { ssize_t w = write(g_log_fd, o, l); (void)w; fdatasync(g_log_fd); }
+}
+static void *box_main(void *a) {
+    double s = *(double *)a; free(a); prctl(PR_SET_NAME, "nxbox");
+    struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); double t0 = t.tv_sec + t.tv_nsec / 1e9;
+    box_zones(); box_watermark();
+    for (;;) { box_line(t0); struct timespec d = {(time_t)s, (long)((s - (time_t)s) * 1e9)}; nanosleep(&d, NULL); }
+    return NULL;
+}
+static void box_start(void) {
+    const char *e = getenv("DM_BOX"); double s = e && *e ? atof(e) : 2.0;
+    if (!(s > 0)) { fprintf(stderr, "[box] off (DM_BOX=0)\n"); return; }
+    if (s < 0.5) s = 0.5;
+    double *a = malloc(sizeof *a); if (!a) return; *a = s;
+    pthread_t th; if (!pthread_create(&th, NULL, box_main, a)) pthread_detach(th); else free(a);
+}
+
 static int log_open(const char *path) {
     if (g_log_fd >= 0) return 0;   // one log per process
     snprintf(g_log_path, sizeof g_log_path, "%s", path);
@@ -331,6 +442,7 @@ JNIEXPORT jint JNICALL Java_dev_nxnative_android_Native_start(JNIEnv *env, jclas
     g_win_ready = 1;
     if (g_window && nxhost_set_window) nxhost_set_window(g_window);
     pthread_mutex_unlock(&g_win_mu);
+    box_start();   // (after the environment: DM_BOX)
     exit_record_install(getenv("NX_EXIT_RECORD"));   // before the host thread: the host's crash handler (crash.c) takes this one as the handler before its own
     { const char *tc = getenv("DM_TEST_CRASH"); pthread_t ct; if (tc && !strcmp(tc, "native") && !pthread_create(&ct, NULL, test_crash_thread, NULL)) pthread_detach(ct); }
     if (nxhost_env_changed) nxhost_env_changed();   // the replay's cached switches read the environment again (some were read before it, with the window)
