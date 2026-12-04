@@ -216,7 +216,7 @@ def recommendOf = { String game ->
             def k = kv.substring(0, eq), v = kv.substring(eq + 1)
             def take = { List ok, boolean offered -> if (!offered) fail("$k: this game does not offer the setting"); if (!(v in ok)) fail("$k takes ${ok.join(', ')}, not $v") }
             if (k == 'res_preset') take(presets, !presets.isEmpty())
-            else if (k == 'driver') { if (!(v == 'system' || v ==~ /[1-9][0-9]*/)) fail("driver takes system or a VkDriverId (a number), not $v"); if (set.size() > 1) fail("a driver row sets only the driver: ${set.join(' ')}") }
+            else if (k == 'driver') { if (!(v == 'system' || v ==~ /[1-9][0-9]*(@[A-Za-z0-9._-]+(\+[A-Za-z0-9._-]+)*)?/)) fail("driver takes system or a VkDriverId (a number), optionally @words+of+the+build's+folder+name, not $v"); if (set.size() > 1) fail("a driver row sets only the driver: ${set.join(' ')}") }
             else if (k == 'upscaler') take(dlss ? ['gsr2', 'fsr1', 'bilinear', 'fsr3'] : ['nearest', 'bilinear', 'fsr1', 'native', 'sgsr1'], true)
             else if (k == 'hold60') take(['on', 'off'], stepsOf(game) == '1')
             else if (k == 'fps_cap') take(limited ? ['60', '45', '40', '30', '20'] : ['own', '60', '30', '20', '15'], true)

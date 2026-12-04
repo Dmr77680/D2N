@@ -73,6 +73,14 @@ public final class RecommendJvmTest {
         check(Recommend.resolveDriver("18", honor, Map.of("d-unknown", facts()), "d-unknown") == null && Recommend.resolveDriver("99", honor, inst, "") == null
               && Recommend.resolveDriver(null, honor, inst, "") == null, "none known: the row is left out");
 
+        // A named build (D2N: "18@27.0.0+r3"): only a folder with every word, checked or not; another build of the same driver is never taken
+        Map<String, Map<String, String>> named = new LinkedHashMap<>();
+        named.put("Turnip_v30.0.0", turnip);
+        named.put("Turnip_v27.0.0-R3", facts());
+        check("Turnip_v27.0.0-R3".equals(Recommend.resolveDriver("18@27.0.0+r3", honor, named, "Turnip_v30.0.0")), "the named build, not the main screen's other Turnip");
+        check(Recommend.resolveDriver("18@27.0.0+r3", honor, Map.of("Turnip_v30.0.0", turnip), "") == null, "the named build not installed: no recommendation");
+        check("Mesa_Turnip_v27.0.0-20261130-r3".equals(Recommend.resolveDriver("18@27.0.0+r3", honor, Map.of("Mesa_Turnip_v27.0.0-20261130-r3", facts()), "")), "the words in another order of the name");
+
         // Fire Emblem's row (args[1]): Qualcomm's driver before 512.800 (the host's qcom_old) → an installed Turnip; the tested phone's 512.842 is not one
         List<Recommend.Row> fe = Recommend.parse(args[1]);
         check(fe.size() == 2 && fe.get(0).driverRow() && !fe.get(1).driverRow(), "Fire Emblem's rows: " + args[1]);

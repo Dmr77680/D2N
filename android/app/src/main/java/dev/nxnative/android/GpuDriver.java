@@ -36,8 +36,8 @@ final class GpuDriver {
     /** The driver the picker and the download list mark " (recommended)": the Qualcomm build 891.14 of StevenMXZ/Adreno-Tools-Drivers (release tag v891.14; the best results seen on
      *  Qualcomm GPUs, wiki GPU-Drivers). An installed driver matches by "891.14" in its meta.json name or its folder name (a zip without a name takes the asset's, "v891.14").
      *  It is only marked: the app never picks a driver by itself, a game's recommend row still decides the default */
-    static final String RECOMMENDED_VERSION = "891.14", RECOMMENDED_REPO = "StevenMXZ/Adreno-Tools-Drivers", RECOMMENDED_TAG = "v891.14";
-    static boolean recommended(Info i) { return i.name.contains(RECOMMENDED_VERSION) || i.dir.getName().contains(RECOMMENDED_VERSION); }
+    static final String RECOMMENDED_VERSION = "27.0.0", RECOMMENDED_REPO = "StevenMXZ/Adreno-Tools-Drivers", RECOMMENDED_TAG = "v40";   // D2N: Turnip v27.0.0-R3 (the README's driver)
+    static boolean recommended(Info i) { for (String n : new String[] {i.name, i.dir.getName()}) { String l = n.toLowerCase(java.util.Locale.ROOT); if (l.contains(RECOMMENDED_VERSION) && l.contains("r3")) return true; } return false; }
 
     /** Whether a driver is a Mesa one (Turnip, Freedreno): its meta.json name, vendor or library says so. A display hint only (the warning below), never a choice of the host */
     static boolean isMesa(Info i) {

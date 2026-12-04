@@ -139,6 +139,20 @@ final class Recommend {
      */
     static String resolveDriver(String want, Map<String, String> systemFacts, Map<String, Map<String, String>> installed, String prefer) {
         if (want == null) return null;
+        // A build named after the ID ("18@27.0.0+r3"): only an installed driver whose folder name holds every word (case ignored) is the recommendation, checked or
+        // not, never another build of the same driver; none such installed: no recommendation. D2N recommends Turnip v27.0.0-R3 alone (the README's driver): with
+        // "18" a Turnip 30 installed earlier was taken as the recommendation (2026-12-04)
+        int at = want.indexOf('@');
+        if (at >= 0) {
+            String[] words = want.substring(at + 1).toLowerCase(java.util.Locale.ROOT).split("\\+");
+            String found = null;
+            for (String k : installed.keySet()) {
+                String n = k.toLowerCase(java.util.Locale.ROOT); boolean all = true;
+                for (String w : words) if (!w.isEmpty() && !n.contains(w)) { all = false; break; }
+                if (all && (found == null || k.equals(prefer))) found = k;
+            }
+            return found;
+        }
         if (want.equals("system")) return SYSTEM;
         if (known(systemFacts) && want.equals(systemFacts.get("driver.id"))) return SYSTEM;
         if (prefer != null && installed.containsKey(prefer) && want.equals(idOf(installed.get(prefer)))) return prefer;

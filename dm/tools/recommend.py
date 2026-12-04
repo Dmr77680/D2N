@@ -68,7 +68,7 @@ def check_row(g, words, o=None):
             if v not in ok: raise Error(f'{where}: {k} takes {", ".join(ok)}, not {v}')
         if k == 'res_preset': take(o['presets'], bool(o['presets']))
         elif k == 'driver':
-            if not (v == 'system' or re.fullmatch(r'[1-9][0-9]*', v)): raise Error(f'{where}: driver takes system or a VkDriverId (a number), not {v}')
+            if not (v == 'system' or re.fullmatch(r'[1-9][0-9]*(@[A-Za-z0-9._-]+(\+[A-Za-z0-9._-]+)*)?', v)): raise Error(f"{where}: driver takes system or a VkDriverId (a number), optionally @words+of+the+build's+folder+name, not {v}")
             if len(sets) > 1: raise Error(f'{where}: a driver row sets only the driver: {" ".join(sets)}')
         elif k == 'upscaler': take(DLSS_MODES if o['dlss'] else UPSCALERS)
         elif k == 'hold60': take(ON_OFF, o['steps'])
