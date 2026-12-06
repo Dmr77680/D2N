@@ -593,7 +593,10 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         // hour online on the 12 GB Retroid Pocket 6 (MemAvailable 652 MiB). The env lines DM_VK_RAM_SAVER=2 and DM_VK_GPL_OPT=0 in the log show it is on
         android.app.ActivityManager.MemoryInfo memInfo = new android.app.ActivityManager.MemoryInfo();
         ((android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(memInfo);
-        boolean lowRam = memInfo.totalMem > 0 && memInfo.totalMem < (10L << 30);
+        // D2N, 2026-12-07 (test, cause still open): this lightest setup was made for Mario Kart World (a Switch 2 title, 04…) and is not applied to Switch 1 titles (01…). On the
+        // Retroid Pocket 5 the console restarted about 30 s into Mario Kart 8 Deluxe with it, silently, at the first race frames; Peanuts Native, which has no such setup, does not.
+        // Whether it is this block, one of its lines or something else is not known yet: the next run on the device tells
+        boolean lowRam = memInfo.totalMem > 0 && memInfo.totalMem < (10L << 30) && !id.startsWith("01");
         lowRamDevice = lowRam;
         if (lowRam) {
             env.add("DM_VK_GPL_OPT=0");   // (on, measured on the Retroid Pocket 5: GPU 33 ms a frame against 28.6 off, 27.0 fps against 27.9: its background thread costs more than it gains there)
