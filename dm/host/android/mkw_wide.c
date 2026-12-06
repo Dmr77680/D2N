@@ -31,6 +31,7 @@
 #include "wide_shape.h"
 
 #define MKW_MAIN_BUILD "d00e4f399e411d0613aa8d26b1c02fef"
+#define MKW_MAIN_BUILD_190 "f5d2aabbe31e639e38132f8d23aa5e3d"   // main 1.9.0: the same five gates (patches.py), the stores and registers unchanged
 #define K169 WS_K169
 #define LAYOUT_STORE_REG 8   // the register of the main+0x8a6d8 store (patches.py): the layout layers' camera list
 enum { P_FOVY = 0xa0, P_SIN = 0xa4, P_COS = 0xa8, P_TAN = 0xac, P_ASPECT = 0xb0 };
@@ -41,7 +42,7 @@ static _Atomic unsigned g_nview;
 static _Atomic int g_ui_logged[4];
 static _Thread_local _Alignas(16) unsigned char t_di[0x60];   // a DrawInfo stand-in: the getter reads +0x10..+0x4f only
 
-static double aspect(void) { return ws_aspect(&g_cfg, MKW_MAIN_BUILD, "mkw"); }
+static double aspect(void) { double a = ws_aspect(&g_cfg, MKW_MAIN_BUILD, "mkw"); return a ? a : ws_aspect(&g_cfg, MKW_MAIN_BUILD_190, "mkw"); }
 
 static void cam(uint64_t *r, int reg) {
     double A = aspect();

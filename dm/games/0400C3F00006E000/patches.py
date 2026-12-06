@@ -29,6 +29,21 @@ OBS = {
     (0xb88d7c, _MKW_LIGHTS | 3 << 8, '910062c0', 'the same after MaxSpotLightRigObject (getter main+0xb88130)'),
     (0x4719a0, _MKW_SIZE, 'f9000a6b', 'display manager: str x11,[x19,#0x10], the scenes\' size just computed (w8 width, w10 height, x11 both; the class and the window crop follow it)'),
   ],
+  # main 1.9.0: the same gates, carried by dm/tools/nso_fnmap.py from 1.8.0 (2026-12-06) and checked by disassembly: every instruction word identical, the functions an
+  # exact match except the camera aspect stores' (0x7c800, 0.994 alike) and the rows read's (0x18361b0, 0.992), whose stores and registers are unchanged
+  'f5d2aabbe31e639e38132f8d23aa5e3d': [
+    (0x7c928, _MKW_WIDE | 8 << 8, 'bd00b100', 'layer camera aspect store (str s0,[x8,#0xb0], the viewport width over height); x8 the sead::PerspectiveProjection, s0 widened before the store'),
+    (0x7c9d8, _MKW_WIDE | 11 << 8, 'bd00b160', 'the same store in the second copy of the loop (str s0,[x11,#0xb0]); x11 the projection'),
+    (0x183511c, _MKW_WIDE | 1 << 13, 'bd00df20', 'nn::ui2d draw constant-buffer setup, before its bl to DrawInfo\'s projection getter (main+0x17ed900); x0 pointed at a scaled copy of the 16:9 projection'),
+    (0x1847418, _MKW_WIDE | 2 << 13, 'a90d22c8', 'nn::ui2d text setup, before its bl to the same getter; x0 pointed at a scaled copy, pane in x21'),
+    (0x1836588, _MKW_WIDE | 3 << 13, '4f809027', 'view-projection product made on the CPU, after ldp q0,q4,[x21,#0x10]; q0 (x row) or q4 (y row) scaled'),
+    (0xc88238, _MKW_GFXCFG, 'b21603e8', 'gsys config fill: mov x8,#0x40000000400 right after the last store of the screen / 3D size table (x19 the config, table at +0x2d8)'),
+    (0xc890c0, _MKW_LIGHTS | 0 << 8, '910062c0', 'renderer options: add x0,x22,#0x18 after ldr w2,[x0] of MaxPointLightRig (getter main+0xb88250)'),
+    (0xc890e4, _MKW_LIGHTS | 1 << 8, '910062c0', 'the same after MaxPointLightRigObject (getter main+0xb88190)'),
+    (0xc89108, _MKW_LIGHTS | 2 << 8, '910062c0', 'the same after MaxSpotLightRig (getter main+0xb881f0)'),
+    (0xc8912c, _MKW_LIGHTS | 3 << 8, '910062c0', 'the same after MaxSpotLightRigObject (getter main+0xb88130)'),
+    (0x5e3180, _MKW_SIZE, 'f9000a6b', 'display manager: str x11,[x19,#0x10], the scenes\' size just computed (w8 width, w10 height, x11 both; the class and the window crop follow it)'),
+  ],
 }
 
 # How general each patch is and could be (dm/tools/docs_patches.py "Binding", listed in docs/agents/game-patches.md)

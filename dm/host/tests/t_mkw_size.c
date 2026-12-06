@@ -137,6 +137,11 @@ static void light_cases(void) {
     setenv("DM_MKW_LIGHT_PCT", "25", 1); assert(light_run(3, 0) == 1);       // never below 1
     unsetenv("DM_MKW_LIGHT_PCT");
 }
+static void build_190(void) {   // main 1.9.0 (the same gates, patches.py): the callbacks act there too
+    setup("f5d2aabbe31e639e38132f8d23aa5e3d");
+    setenv("DM_MKW_LIGHT_PCT", "50", 1); assert(light_run(32, 0) == 16);
+    unsetenv("DM_MKW_LIGHT_PCT");
+}
 static void light_other_build(void) {
     setup("00000000000000000000000000000000");
     setenv("DM_MKW_LIGHT_PCT", "50", 1); assert(light_run(32, 0) == 32);
@@ -161,6 +166,7 @@ int main(void) {
     assert(callbacks[OBS_MKW_LIGHTS]);
     in_child(light_cases, "light rig limits: lowered by DM_MKW_LIGHT_PCT, nothing else written");
     in_child(light_other_build, "light rig limits, another main build: nothing written");
+    in_child(build_190, "main 1.9.0: the gates act as on 1.8.0");
     printf("t_mkw_size: OK\n");
     return 0;
 }

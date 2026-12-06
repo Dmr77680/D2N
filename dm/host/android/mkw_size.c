@@ -29,10 +29,11 @@
 #include <stdlib.h>
 
 #define MKW_MAIN_BUILD "d00e4f399e411d0613aa8d26b1c02fef"
+#define MKW_MAIN_BUILD_190 "f5d2aabbe31e639e38132f8d23aa5e3d"   // main 1.9.0: the same gates (patches.py), the same offsets (the functions an exact match)
 enum { C_TABLE_DUMP = 0x2d8 };   // the boot gate's table (below), for the dump
 enum { M_SIZE = 0x10, M_CROP = 0x228, M_OTHER = 0x230, M_INDEX = 0x25f, T_TABLE = 0xd0, T_STRIDE = 0xa8, E_BASE = 4, E_FIXED = 0x44, E_FACTORS = 0x84, NENT = 2 };   // two entries: the next field after them is +0x220 (the crop at +0x228)
 
-static _Atomic int g_build_ok = -1;   // -1 not checked yet, 0 another build (the gate does nothing), 1 main 1.8.0
+static _Atomic int g_build_ok = -1;   // -1 not checked yet, 0 another build (the gate does nothing), 1 main 1.8.0 or 1.9.0
 static _Atomic uint64_t g_logged;      // the last game size and result logged (gw, gh, w, h in 16 bits each): each new pair is logged once
 static _Atomic int g_dumps;            // table dumps logged (the first few calls)
 
@@ -68,8 +69,8 @@ static int build_ok(void) {
     int v = g_build_ok;
     if (v < 0) {
         v = 0;
-        for (int i = 0; i < g_nmod; i++) if (!g_mod[i].nro && !strcmp(g_mod[i].name, "main") && !strcmp(g_mod[i].build_id, MKW_MAIN_BUILD)) v = 1;
-        if (!v) LOG("[RED] mkw size: the gate ran outside main 1.8.0 (%s); the game's own size", MKW_MAIN_BUILD);
+        for (int i = 0; i < g_nmod; i++) if (!g_mod[i].nro && !strcmp(g_mod[i].name, "main") && (!strcmp(g_mod[i].build_id, MKW_MAIN_BUILD) || !strcmp(g_mod[i].build_id, MKW_MAIN_BUILD_190))) v = 1;
+        if (!v) LOG("[RED] mkw size: the gate ran outside main 1.8.0 / 1.9.0 (%s, %s); the game's own size", MKW_MAIN_BUILD, MKW_MAIN_BUILD_190);
         g_build_ok = v;
     }
     return v;
