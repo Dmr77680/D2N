@@ -12,12 +12,13 @@ Brought up on the Mac from 4.0.0: boot, the title with its demo race, the Mii pi
 
 | Setting | Where | Why |
 |---|---|---|
+| `render_cond on` | [`game.tsv`](game.tsv) | the race records `SetRenderEnableConditional` as a course loads: evaluated at replay, as on the GPU (drawn anyway, the same race route at the same frames looked the same; evaluated is NVN's behaviour) |
 | 4 GB layout: `mem_reserve 0x100000000`, `mem_alias 0x10000000`, `mem_stack 0x10000000`, `app_pool 0xCD500000` | `game.tsv` | no virtual address memory: the game sets a 3.03 GB heap (pool − 64 MB) in the 3.25 GB heap region |
 | `sys_resource 0x0` | `game.tsv` | the NPDM declares 0 MB of system resource: `IsVirtualAddressMemoryEnabled` is false, as on Horizon |
 | `modules main subsdk0 sdk` | `game.tsv` | every module `main` imports from |
 | `shader_groups` (`/MapObj/`, `/Course/`, `/UI/`, `/Kart/`, `/Driver/`, …) | `game.tsv` | the shader split's groups; see [Files and shaders](#files-and-shaders) |
 
-Render conditions, which the host evaluates for every game ([Conditional rendering evaluated at replay](../../../docs/reference/rendering.md#conditional-rendering-evaluated-at-replay); until 2026-11-12 the profile key `render_cond`): the race records `SetRenderEnableConditional` as a course loads: evaluated at replay, as on the GPU (drawn anyway, the same race route at the same frames looked the same; evaluated is NVN's behaviour).
+Render conditions ([Conditional rendering evaluated at replay](../../../docs/reference/rendering.md#conditional-rendering-evaluated-at-replay)): in this tree the host evaluates them only under the profile key `render_cond`. **D2N on Android (2026-12-06):** the first D2N profile of this game lacked the key, so the host drew everything the race's conditions skip (`[RED] SetRenderEnableConditional: the host draws anyway`, logged as the race starts to load); on the Retroid Pocket 5 (Turnip) the console restarted about 30 s after the launch, right at that point. The key is now set, as in the Mac and Peanuts profiles. Whether it removes the restart is open until a run on the device shows it.
 
 ## Miis
 
