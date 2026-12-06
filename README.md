@@ -51,7 +51,7 @@ D2N runs Mario Kart World natively, but it is very demanding.
 
 ## 🔑 Requirements
 
-1. **Your own copy of Mario Kart World**, version **1.8.0**, dumped from your console. D2N ships no game files.
+1. **Your own copy of Mario Kart World**, version **1.9.0** (needed for online play; 1.8.0 still works offline), dumped from your console. D2N ships no game files.
 2. **An Android device** with a Snapdragon chip and at least **8 GB of RAM** (12 GB recommended). 8 GB devices start in a lighter mode by themselves.
 3. **The recommended driver: [Turnip v27.0.0-R3](https://github.com/StevenMXZ/Adreno-Tools-Drivers/releases/tag/v40)**. It works on Adreno 6xx, 7xx and 8xx GPUs, and it is **required on Adreno 6xx devices** like the Retroid Pocket 5: without it, the screen stays black.
 4. **A free Nextendo account**, activated and linked to your Discord account (see [Set up your Nextendo account](#-set-up-your-nextendo-account) below).
@@ -73,7 +73,7 @@ Good to know:
 
 1. Download the latest **`D2N-v…apk`** from [Releases](../../releases) and install it.
 2. Install the recommended driver (see Requirements) and select it for the game in the app.
-3. Add your game, then let the app **prepare the shaders** once (or use a shader pack already prepared for version 1.8.0).
+3. Add your game, then let the app **prepare the shaders** once (or use a shader pack already prepared for your version).
 4. Set up your Nextendo account and sign in from D2N (see [above](#-set-up-your-nextendo-account)).
 5. Start the game and go online.
 
