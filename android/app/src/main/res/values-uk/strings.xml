@@ -1434,9 +1434,9 @@
     <string name="nextendo_opening_browser">Відкриваємо сторінку входу Nextendo у браузері…</string>
     <string name="nextendo_sign_out">Вийти</string>
     <string name="nextendo_play_online">Грати онлайн у Nextendo</string>
-    <string name="nextendo_play_online_note">Онлайн-режими Mario Kart World використовують Nextendo Network. Вимкнено: гра залишається офлайн.</string>
+    <string name="nextendo_play_online_note">Онлайн-режими Mario Kart World використовують Nextendo Network. Вимкнено: гра залишається офлайн. Для гри онлайн потрібна версія гри 1.9.0: Nextendo більше не приймає 1.8.0, яка й далі працює офлайн.</string>
     <string name="d2n_title">Mario Kart World онлайн у Nextendo</string>
-    <string name="d2n_goal">D2N створено для однієї гри: Mario Kart World (версія 1.8.0, ваша власна копія). Увійдіть у Nextendo в налаштуваннях, а потім грайте онлайн. Допомога й новини — у Discord DEN.</string>
+    <string name="d2n_goal">D2N створено для однієї гри: Mario Kart World (версія 1.9.0, ваша власна копія). Увійдіть у Nextendo в налаштуваннях, а потім грайте онлайн. Допомога й новини — у Discord DEN.</string>
     <string name="d2n_discord">Discord DEN</string>
     <string name="d2n_discord_note">Допомога, помилки й новини: підтримка D2N лише там</string>
     <string name="d2n_project">Проєкт D2N</string>

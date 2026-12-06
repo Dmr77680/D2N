@@ -1426,9 +1426,9 @@
     <string name="nextendo_opening_browser">Abriendo la página de inicio de sesión de Nextendo en tu navegador…</string>
     <string name="nextendo_sign_out">Cerrar sesión</string>
     <string name="nextendo_play_online">Jugar en línea en Nextendo</string>
-    <string name="nextendo_play_online_note">Los modos en línea de Mario Kart World usan Nextendo Network. Desactivado: el juego sigue sin conexión.</string>
+    <string name="nextendo_play_online_note">Los modos en línea de Mario Kart World usan Nextendo Network. Desactivado: el juego sigue sin conexión. El juego en línea necesita la versión 1.9.0 del juego: Nextendo ya no acepta la 1.8.0, que sigue funcionando sin conexión.</string>
     <string name="d2n_title">Mario Kart World en línea en Nextendo</string>
-    <string name="d2n_goal">D2N está hecho para un solo juego: Mario Kart World (versión 1.8.0, tu propia copia). Inicia sesión en Nextendo en Ajustes y luego corre en línea. La ayuda y las novedades están en el Discord de DEN.</string>
+    <string name="d2n_goal">D2N está hecho para un solo juego: Mario Kart World (versión 1.9.0, tu propia copia). Inicia sesión en Nextendo en Ajustes y luego corre en línea. La ayuda y las novedades están en el Discord de DEN.</string>
     <string name="d2n_discord">Discord de DEN</string>
     <string name="d2n_discord_note">Ayuda, errores y novedades: el soporte de D2N es solo allí</string>
     <string name="d2n_project">El proyecto D2N</string>

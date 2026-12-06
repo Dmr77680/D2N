@@ -1418,9 +1418,9 @@
     <string name="nextendo_opening_browser">Nextendo giriş sayfası tarayıcında açılıyor…</string>
     <string name="nextendo_sign_out">Çıkış yap</string>
     <string name="nextendo_play_online">Nextendo\'da çevrimiçi oyna</string>
-    <string name="nextendo_play_online_note">Mario Kart World\'ün çevrimiçi modları Nextendo Network\'ü kullanır. Kapalı: oyun çevrimdışı kalır.</string>
+    <string name="nextendo_play_online_note">Mario Kart World\'ün çevrimiçi modları Nextendo Network\'ü kullanır. Kapalı: oyun çevrimdışı kalır. Çevrimiçi oyun, oyunun 1.9.0 sürümünü gerektirir: Nextendo artık 1.8.0\'ı kabul etmiyor; 1.8.0 çevrimdışı çalışmaya devam ediyor.</string>
     <string name="d2n_title">Nextendo\'da çevrimiçi Mario Kart World</string>
-    <string name="d2n_goal">D2N tek bir oyun için yapıldı: Mario Kart World (sürüm 1.8.0, kendi kopyan). Ayarlar\'dan Nextendo\'ya giriş yap, sonra çevrimiçi yarış. Yardım ve haberler DEN\'in Discord\'unda.</string>
+    <string name="d2n_goal">D2N tek bir oyun için yapıldı: Mario Kart World (sürüm 1.9.0, kendi kopyan). Ayarlar\'dan Nextendo\'ya giriş yap, sonra çevrimiçi yarış. Yardım ve haberler DEN\'in Discord\'unda.</string>
     <string name="d2n_discord">DEN Discord</string>
     <string name="d2n_discord_note">Yardım, hatalar ve haberler: D2N desteği yalnızca orada</string>
     <string name="d2n_project">D2N projesi</string>
