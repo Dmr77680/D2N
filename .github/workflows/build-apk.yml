@@ -1,7 +1,7 @@
 # D2N: builds the app's APK on GitHub's Ubuntu runners (android/README.md "Build the APK"), so nothing has to be built by hand.
 #   1. the on-device packer's stage (android/ondevice/build.sh: CPython for Android, Capstone, lz4, libnxpack, libzbicdec, libcra, the translator and SPIRV-Tools),
 #      cached until one of its sources changes (the cache key below lists them);
-#   2. the APK with only Mario Kart World's host (-PnxGames), as its own app (-PnxApp=den: dev.nxnative.android.den, label D2N), so it installs beside
+#   2. the APK with Mario Kart World's host, and Mario Kart 8 Deluxe's in test builds (-PnxGames), as its own app (-PnxApp=den: dev.nxnative.android.den, label D2N), so it installs beside
 #      Banana Native without replacing it (the package id stays the one of the Banana-Den test builds, so they update in place).
 # The APK is uploaded as the run's artifact "D2N-apk" and published as the pre-release "test-build" (D2N-test.apk).
 name: build-apk
@@ -26,7 +26,8 @@ concurrency:
 
 env:
   NDK_VERSION: 28.2.13676358     # android/app/build.gradle ndkVersion
-  GAMES: 0400C3F00006E000        # Mario Kart World
+  GAMES: 0400C3F00006E000        # Mario Kart World: what the releases (a run with a version) carry
+  TEST_GAMES: 0400C3F00006E000,0100152000022000   # test builds (a push) also carry Mario Kart 8 Deluxe, in bring-up; Mario Kart World stays first (the default game)
   APP: den
   LABEL: D2N
 
@@ -94,7 +95,7 @@ jobs:
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           ./gradlew --no-daemon --stacktrace \
             -PnxPackStage="$STAGE_WORK/stage" \
-            -PnxApp="$APP" -PnxLabel="$LABEL" -PnxGames="$GAMES" \
+            -PnxApp="$APP" -PnxLabel="$LABEL" -PnxGames="${{ inputs.version != '' && env.GAMES || env.TEST_GAMES }}" \
             -PnxDebugStore="$GITHUB_WORKSPACE/.github/d2n-debug.keystore" \
             ${{ inputs.version != '' && format('-PnxVersion={0}', inputs.version) || '' }} \
             apk

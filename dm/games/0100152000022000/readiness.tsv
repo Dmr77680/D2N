@@ -1,0 +1,6 @@
+# What this game needs of an Android phone, for the launcher's readiness check (android/README.md "Readiness check"; the format in dm/games/README.md "Readiness rows").
+# <required|degraded> <TAB> <fact> <TAB> <at least> <TAB> <title>: <why>.
+
+# Bring-up (2026-12-06): D2N's profile of update 4.0.1 with shader tables made from a dump of it. Not run on a phone yet: the launcher shows its warning on every phone.
+# Rows for memory and features come from measured runs and from dm/tools/library_caps.py on a built library; none yet (open).
+status	bring-up
