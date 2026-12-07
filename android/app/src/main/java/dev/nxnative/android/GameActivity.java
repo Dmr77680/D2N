@@ -624,11 +624,6 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             // highest clock, so it did not stop that console's restarts: the GPU at full speed switch below does (GpuClock)
             env.add("DM_VK_GPU_FLOOR_AUTO=1");
         }
-        // D2N, 2026-12-07 (test): no zero-shared images for Switch 1 titles (01…). On the Retroid Pocket 5, Mario Kart 8 Deluxe showed black karts and frames where the
-        // whole course went black (the HUD stayed); its log had ~30 images of 1920x1080 sharing one zeroed allocation (same create info, and DM_VK_ZSHARE_ANY across
-        // create infos), where Peanuts Native, which draws it right on the same console and driver, gives each its own. Every image has memory of its own, as before
-        // zero-sharing; Mario Kart World keeps it (its 8 GB memory plan counts on it). An env.txt line of the player's comes later and wins
-        if (id.startsWith("01")) env.add("DM_VK_ZSHARE=0");
         // D2N: Game settings › Performance › GPU at full speed (Prefs.gpuFull). Off: no GPU clock floor (DM_VK_GPU_FLOOR=0), the phone's own governor picks the clock, as for
         // any other game. Off by default on an overclocked Adreno (GpuClock.overclock: a Retroid Pocket 5 at 905 MHz, rated 587, restarted twice in an evening with the floor
         // holding 905 the whole game), on elsewhere (the floor as before). An env.txt line of the player's comes later and wins
