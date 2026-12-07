@@ -1,0 +1,257 @@
+// D2N: the console's ssl service (nn::ssl) for games online on Nextendo Network, Android only (hle_net.c calls in here when nx_on()).
+// Mario Kart World never needed it: its gRPC channel carries its own OpenSSL. Mario Kart 8 Deluxe (NEX, SDK 4) asks the system's ssl service instead: on 2026-12-07 its first
+// TLS connection to Nextendo (g2b309e01-lp1.s.n.srv.nintendo.net, port 443) was opened and closed with 0 bytes sent, because every nn::ssl call failed (hle_net.c SSF).
+// Here a Connection is a TLS client of mbedTLS (dm/third_party/mbedtls, Apache-2.0) over the phone's socket under the game's descriptor (nx_host_fd, duplicated so the
+// game's own close does not end it). As DEN (Eden's ssl service, src/core/hle/service/ssl, GPL-2.0-or-later) does for a connection redirected to Nextendo: the server name
+// the game gave, else the name the rules last redirected (nx_redirect_name), ALPN http/1.1, and no certificate verification (Nextendo's certificate is not one the console
+// would trust; the session's CA is Nextendo's own). Game objects (nn::ssl::Context / Connection) are only keys: the host keeps its state in a table by their address.
+// Results are the ssl service's (module 123): 204 would block, 205 timeout; a failure with no closer code is 999 as DEN's (ResultInternalError, made up).
+#include "hle.h"
+#include "hle_nextendo.h"
+#include "hle_nxssl.h"
+#include <string.h>
+#include <pthread.h>
+
+#if defined(__linux__)
+#include <errno.h>
+#include <poll.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <sys/socket.h>
+#include "mbedtls/ssl.h"
+#include "mbedtls/ctr_drbg.h"
+#include "mbedtls/entropy.h"
+#include "mbedtls/error.h"
+#include "mbedtls/net_sockets.h"   // (its error codes only)
+#include "psa/crypto.h"
+
+#define SSL_RES(d) ((uint32_t)(123u | ((uint32_t)(d) << 9)))
+#define R_WOULDBLOCK SSL_RES(204)
+#define R_TIMEOUT SSL_RES(205)
+#define R_NOSOCKET SSL_RES(103)
+#define R_INTERNAL SSL_RES(999)
+enum { IO_BLOCKING = 1, IO_NONBLOCKING = 2 };
+enum { CN_MAX = 64 };
+
+typedef struct {
+    uintptr_t self;               // the game's nn::ssl::Connection, 0: free slot
+    int guest_fd, fd, io_mode, done, verify;
+    uint32_t last;                // GetLastError's result
+    uint64_t id, sent, rcvd;
+    char host[256];
+    mbedtls_ssl_context ssl;
+    int ssl_up;
+} cn_t;
+
+static cn_t g_cn[CN_MAX];
+static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;   // the table; a connection's own calls are the game's (one thread at a time per connection)
+static mbedtls_ssl_config g_conf;
+static mbedtls_entropy_context g_entropy;
+static mbedtls_ctr_drbg_context g_drbg;
+static int g_ready = -1;
+static uint64_t g_next_id = 1;
+static const char *g_alpn[] = {"http/1.1", NULL};
+
+static void say_err(const char *what, int ret) {
+    static _Atomic int n; if (atomic_fetch_add(&n, 1) >= 200) return;
+    char b[160]; mbedtls_strerror(ret, b, sizeof b);
+    LOG("nextendo: ssl %s failed: -0x%04x %s", what, (unsigned)-ret, b);
+}
+static int ready(void) {   // the TLS client configuration, once
+    pthread_mutex_lock(&g_mu);
+    if (g_ready < 0) {
+        g_ready = 0;
+        psa_status_t ps = psa_crypto_init();   // mbedTLS 3.6 needs PSA for TLS 1.3 and some ciphers
+        mbedtls_entropy_init(&g_entropy); mbedtls_ctr_drbg_init(&g_drbg); mbedtls_ssl_config_init(&g_conf);
+        static const unsigned char pers[] = "d2n-nxssl";
+        int r = mbedtls_ctr_drbg_seed(&g_drbg, mbedtls_entropy_func, &g_entropy, pers, sizeof pers - 1);
+        if (!r) r = mbedtls_ssl_config_defaults(&g_conf, MBEDTLS_SSL_IS_CLIENT, MBEDTLS_SSL_TRANSPORT_STREAM, MBEDTLS_SSL_PRESET_DEFAULT);
+        if (!r) {
+            mbedtls_ssl_conf_rng(&g_conf, mbedtls_ctr_drbg_random, &g_drbg);
+            mbedtls_ssl_conf_authmode(&g_conf, MBEDTLS_SSL_VERIFY_NONE);   // as DEN for a Nextendo redirect
+            mbedtls_ssl_conf_alpn_protocols(&g_conf, g_alpn);
+            g_ready = 1;
+        }
+        if (r) say_err("setup", r);
+        LOG("nextendo: ssl service %s (mbedTLS %s, PSA %d)", g_ready ? "ready" : "NOT ready", MBEDTLS_VERSION_STRING, (int)ps);
+    }
+    int ok = g_ready;
+    pthread_mutex_unlock(&g_mu);
+    return ok;
+}
+static cn_t *find(const void *self) {   // caller holds g_mu
+    for (int i = 0; i < CN_MAX; i++) if (g_cn[i].self == (uintptr_t)self) return &g_cn[i];
+    return NULL;
+}
+static cn_t *get(const void *self) { pthread_mutex_lock(&g_mu); cn_t *c = self ? find(self) : NULL; pthread_mutex_unlock(&g_mu); return c; }
+
+// mbedTLS I/O over the phone's non-blocking socket
+static int bio_send(void *p, const unsigned char *b, size_t n) {
+    cn_t *c = p; ssize_t r = send(c->fd, b, n, MSG_NOSIGNAL);
+    if (r >= 0) { c->sent += (uint64_t)r; return (int)r; }
+    if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) return MBEDTLS_ERR_SSL_WANT_WRITE;
+    return MBEDTLS_ERR_NET_SEND_FAILED;
+}
+static int bio_recv(void *p, unsigned char *b, size_t n) {
+    cn_t *c = p; ssize_t r = recv(c->fd, b, n, 0);
+    if (r >= 0) { c->rcvd += (uint64_t)r; return (int)r; }
+    if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) return MBEDTLS_ERR_SSL_WANT_READ;
+    return MBEDTLS_ERR_NET_RECV_FAILED;
+}
+static int wait_io(cn_t *c, int ret, int ms) {   // blocking mode: wait for the socket the last call wanted; 0 when the time ran out
+    struct pollfd pf = {c->fd, (short)(ret == MBEDTLS_ERR_SSL_WANT_WRITE ? POLLOUT : POLLIN), 0};
+    return poll(&pf, 1, ms) > 0;
+}
+static int want(int r) { return r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE || r == MBEDTLS_ERR_SSL_ASYNC_IN_PROGRESS || r == MBEDTLS_ERR_SSL_CRYPTO_IN_PROGRESS || r == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET; }
+
+// ---- Context: a session of the service; its id, nothing else to keep
+uint32_t nxs_ctx_create(void *self) { (void)self; ready(); return RES_OK; }
+uint32_t nxs_ctx_destroy(void *self) { (void)self; return RES_OK; }
+
+// ---- Connection
+uint32_t nxs_cn_create(void *self, void *ctx) {
+    (void)ctx;
+    if (!self || !ready()) return R_INTERNAL;
+    pthread_mutex_lock(&g_mu);
+    cn_t *c = find(self);
+    if (!c) for (int i = 0; i < CN_MAX && !c; i++) if (!g_cn[i].self) c = &g_cn[i];
+    if (c) { memset(c, 0, sizeof *c); c->self = (uintptr_t)self; c->fd = -1; c->guest_fd = -1; c->io_mode = IO_BLOCKING; c->id = g_next_id++; }
+    pthread_mutex_unlock(&g_mu);
+    if (!c) { LOG("[RED] nextendo: ssl connection table full (%d)", CN_MAX); return R_INTERNAL; }
+    return RES_OK;
+}
+uint32_t nxs_cn_destroy(void *self) {
+    pthread_mutex_lock(&g_mu);
+    cn_t *c = find(self);
+    if (c) {
+        static _Atomic int n; if (atomic_fetch_add(&n, 1) < 100) LOG("nextendo: ssl connection %llu closed (%s): %llu bytes sent, %llu received", (unsigned long long)c->id, c->host[0] ? c->host : "?", (unsigned long long)c->sent, (unsigned long long)c->rcvd);
+        if (c->ssl_up) { if (c->done) mbedtls_ssl_close_notify(&c->ssl); mbedtls_ssl_free(&c->ssl); }
+        if (c->fd >= 0) close(c->fd);
+        memset(c, 0, sizeof *c);
+    }
+    pthread_mutex_unlock(&g_mu);
+    return RES_OK;
+}
+uint32_t nxs_cn_set_socket(void *self, int s) {
+    cn_t *c = get(self); if (!c) return R_INTERNAL;
+    int h = nx_host_fd(s);
+    if (h < 0) { LOG("[RED] nextendo: ssl SetSocketDescriptor %d: not a socket of the phone", s); c->last = R_NOSOCKET; return R_NOSOCKET; }
+    if (c->fd >= 0) close(c->fd);
+    c->fd = dup(h); c->guest_fd = s;   // the service's own copy, as Horizon's ssl takes its own: the game may close its descriptor
+    return c->fd >= 0 ? RES_OK : R_INTERNAL;
+}
+uint32_t nxs_cn_get_socket(void *self, int *out) { cn_t *c = get(self); if (out) *out = c ? c->guest_fd : -1; return c ? RES_OK : R_INTERNAL; }
+uint32_t nxs_cn_set_host(void *self, const char *h, unsigned n) {
+    cn_t *c = get(self); if (!c) return R_INTERNAL;
+    size_t k = 0; while (h && k < n && k < sizeof c->host - 1 && h[k]) { c->host[k] = h[k]; k++; }
+    c->host[k] = 0;
+    return RES_OK;
+}
+uint32_t nxs_cn_set_iomode(void *self, int m) { cn_t *c = get(self); if (!c) return R_INTERNAL; c->io_mode = m == IO_NONBLOCKING ? IO_NONBLOCKING : IO_BLOCKING; return RES_OK; }
+uint32_t nxs_cn_set_verify(void *self, int v) { cn_t *c = get(self); if (!c) return R_INTERNAL; c->verify = v; return RES_OK; }   // kept for logs: Nextendo is not verified
+uint32_t nxs_cn_ok(void *self) { return get(self) ? RES_OK : R_INTERNAL; }   // the settings this service takes and does not need (session cache, renegotiation, options)
+uint32_t nxs_cn_id(void *self, uint64_t *out) { cn_t *c = get(self); if (out) *out = c ? c->id : 0; return c ? RES_OK : R_INTERNAL; }
+
+static int setup_ssl(cn_t *c) {
+    if (c->ssl_up) return 0;
+    mbedtls_ssl_init(&c->ssl);
+    int r = mbedtls_ssl_setup(&c->ssl, &g_conf);
+    if (!c->host[0]) nx_redirect_name(c->host, sizeof c->host);
+    if (!r && c->host[0]) {
+        char *p = strchr(c->host, '%');   // a name of the console's "%" form takes its environment, as nsd does
+        if (p && strlen(c->host) + 2 < sizeof c->host) { memmove(p + 3, p + 1, strlen(p + 1) + 1); memcpy(p, "lp1", 3); }
+        r = mbedtls_ssl_set_hostname(&c->ssl, c->host);
+    }
+    if (r) { say_err("setup of a connection", r); mbedtls_ssl_free(&c->ssl); return r; }
+    mbedtls_ssl_set_bio(&c->ssl, c, bio_send, bio_recv, NULL);
+    c->ssl_up = 1;
+    return 0;
+}
+uint32_t nxs_cn_handshake(void *self) {
+    cn_t *c = get(self); if (!c) return R_INTERNAL;
+    if (c->fd < 0) { c->last = R_NOSOCKET; return R_NOSOCKET; }
+    if (c->done) return RES_OK;
+    if (setup_ssl(c)) { c->last = R_INTERNAL; return R_INTERNAL; }
+    int r;
+    for (int waited = 0;;) {
+        r = mbedtls_ssl_handshake(&c->ssl);
+        if (!r || !want(r)) break;
+        if (c->io_mode == IO_NONBLOCKING) { c->last = R_WOULDBLOCK; return R_WOULDBLOCK; }
+        if (!wait_io(c, r, 100) && (waited += 100) >= 30000) { c->last = R_TIMEOUT; LOG("nextendo: ssl handshake with %s timed out", c->host); return R_TIMEOUT; }
+    }
+    static _Atomic int n;
+    if (r) { say_err("handshake", r); c->last = R_INTERNAL; return R_INTERNAL; }
+    c->done = 1;
+    if (atomic_fetch_add(&n, 1) < 100) { const char *al = mbedtls_ssl_get_alpn_protocol(&c->ssl);
+        LOG("nextendo: ssl connection %llu to %s: %s, %s%s%s", (unsigned long long)c->id, c->host[0] ? c->host : "(no name)", mbedtls_ssl_get_version(&c->ssl), mbedtls_ssl_get_ciphersuite(&c->ssl), al ? ", ALPN " : "", al ? al : ""); }
+    return RES_OK;
+}
+// Read / Write: the count, 0 at the end of the stream, or -1 with GetLastError's result (would block in non-blocking mode)
+long nxs_cn_read(void *self, void *b, unsigned n, int peek) {
+    cn_t *c = get(self); if (!c) return -1;
+    if (!c->done) { uint32_t r = nxs_cn_handshake(self); if (r) return -1; }
+    if (peek) {   // what is in hand without taking it: mbedTLS has no peek, so only the decrypted record already buffered counts
+        size_t have = mbedtls_ssl_get_bytes_avail(&c->ssl);
+        if (!have) { int r = mbedtls_ssl_read(&c->ssl, NULL, 0); (void)r; have = mbedtls_ssl_get_bytes_avail(&c->ssl); }
+        if (!have) { c->last = R_WOULDBLOCK; return -1; }
+        (void)b; return 0;   // (the caller then reads; a game that peeks for content gets it on its Read)
+    }
+    for (int waited = 0;;) {
+        int r = mbedtls_ssl_read(&c->ssl, b, n);
+        if (r >= 0) return r;
+        if (r == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY || r == MBEDTLS_ERR_NET_CONN_RESET) return 0;
+        if (!want(r)) { say_err("read", r); c->last = R_INTERNAL; return -1; }
+        if (c->io_mode == IO_NONBLOCKING) { c->last = R_WOULDBLOCK; return -1; }
+        if (!wait_io(c, r, 100) && (waited += 100) >= 60000) { c->last = R_TIMEOUT; return -1; }
+    }
+}
+long nxs_cn_write(void *self, const void *b, unsigned n) {
+    cn_t *c = get(self); if (!c) return -1;
+    if (!c->done) { uint32_t r = nxs_cn_handshake(self); if (r) return -1; }
+    size_t off = 0;
+    for (int waited = 0; off < n;) {
+        int r = mbedtls_ssl_write(&c->ssl, (const unsigned char *)b + off, n - off);
+        if (r > 0) { off += (size_t)r; if (c->io_mode == IO_NONBLOCKING) break; continue; }
+        if (!want(r)) { say_err("write", r); c->last = R_INTERNAL; return off ? (long)off : -1; }
+        if (c->io_mode == IO_NONBLOCKING) { if (off) break; c->last = R_WOULDBLOCK; return -1; }
+        if (!wait_io(c, r, 100) && (waited += 100) >= 60000) { c->last = R_TIMEOUT; return off ? (long)off : -1; }
+    }
+    return (long)off;
+}
+int nxs_cn_pending(void *self) { cn_t *c = get(self); return c && c->ssl_up ? (int)mbedtls_ssl_get_bytes_avail(&c->ssl) : 0; }
+// Poll: in / out events as the service's (1 read, 2 write, 4 error), the timeout in ms; 0 or a result
+uint32_t nxs_cn_poll(void *self, uint32_t *out, const uint32_t *in, unsigned ms) {
+    cn_t *c = get(self); if (!c || c->fd < 0) return R_NOSOCKET;
+    uint32_t want_ev = in ? *in : 1, got = 0;
+    if ((want_ev & 1) && c->ssl_up && mbedtls_ssl_get_bytes_avail(&c->ssl)) got |= 1;
+    if (!got) {
+        struct pollfd pf = {c->fd, (short)(((want_ev & 1) ? POLLIN : 0) | ((want_ev & 2) ? POLLOUT : 0)), 0};
+        int r = poll(&pf, 1, (int)(ms > 100 ? 100 : ms));
+        if (r > 0) { if (pf.revents & POLLIN) got |= 1; if (pf.revents & POLLOUT) got |= 2; if (pf.revents & (POLLERR | POLLHUP)) got |= 4; }
+    }
+    if (out) *out = got & (want_ev | 4);
+    return got ? RES_OK : R_TIMEOUT;
+}
+uint32_t nxs_cn_last_error(void *self, uint32_t *out) { cn_t *c = get(self); if (out) *out = c ? c->last : R_INTERNAL; return RES_OK; }
+uint32_t nxs_cn_verify_error(void *self, uint32_t *out) { (void)self; if (out) *out = RES_OK; return RES_OK; }   // nothing is verified (see the top)
+
+#else   // not Linux: Nextendo is an Android feature of D2N
+uint32_t nxs_ctx_create(void *self) { (void)self; return RES_FAIL; }
+uint32_t nxs_ctx_destroy(void *self) { (void)self; return RES_OK; }
+uint32_t nxs_cn_create(void *self, void *ctx) { (void)self; (void)ctx; return RES_FAIL; }
+uint32_t nxs_cn_destroy(void *self) { (void)self; return RES_OK; }
+uint32_t nxs_cn_set_socket(void *self, int s) { (void)self; (void)s; return RES_FAIL; }
+uint32_t nxs_cn_get_socket(void *self, int *out) { (void)self; if (out) *out = -1; return RES_FAIL; }
+uint32_t nxs_cn_set_host(void *self, const char *h, unsigned n) { (void)self; (void)h; (void)n; return RES_FAIL; }
+uint32_t nxs_cn_set_iomode(void *self, int m) { (void)self; (void)m; return RES_FAIL; }
+uint32_t nxs_cn_set_verify(void *self, int v) { (void)self; (void)v; return RES_FAIL; }
+uint32_t nxs_cn_ok(void *self) { (void)self; return RES_FAIL; }
+uint32_t nxs_cn_id(void *self, uint64_t *out) { (void)self; if (out) *out = 0; return RES_FAIL; }
+uint32_t nxs_cn_handshake(void *self) { (void)self; return RES_FAIL; }
+long nxs_cn_read(void *self, void *b, unsigned n, int peek) { (void)self; (void)b; (void)n; (void)peek; return -1; }
+long nxs_cn_write(void *self, const void *b, unsigned n) { (void)self; (void)b; (void)n; return -1; }
+int nxs_cn_pending(void *self) { (void)self; return 0; }
+uint32_t nxs_cn_poll(void *self, uint32_t *out, const uint32_t *in, unsigned ms) { (void)self; (void)in; (void)ms; if (out) *out = 0; return RES_FAIL; }
+uint32_t nxs_cn_last_error(void *self, uint32_t *out) { (void)self; if (out) *out = RES_FAIL; return RES_OK; }
+uint32_t nxs_cn_verify_error(void *self, uint32_t *out) { (void)self; if (out) *out = RES_FAIL; return RES_OK; }
+#endif

@@ -3,6 +3,7 @@
 #include "hle.h"
 #include "hle_coop.h"
 #include "hle_nextendo.h"
+#include "hle_nxssl.h"
 #include <stdatomic.h>
 #include <errno.h>
 #include <pthread.h>
@@ -299,30 +300,40 @@ HLE_FORCE("nnsocketSetLastErrno", "socket error code kept by the host", void, h_
 // ---------- ssl: offline, Initialize and a context's Create / Destroy succeed, everything else that contacts the service fails ----------
 // A context is a session of the local ssl service, so on Horizon Create works with no network and only a connection needs one; DRAGON QUEST BUILDERS 2 ends its startup when Create fails (main+0x861260).
 // Not cut: Context / Connection construction and destruction, Context::GetContextId (only read and write game objects).
-#define SSF(m, cname, ...) HLE_FORCE(m, "ssl service (cut): fails", Result, cname, __VA_ARGS__)
+// D2N: online on Nextendo (nx_on()), the service is hle_nxssl.c's TLS client (mbedTLS); offline every call fails as before. All on the big host stack (TLS needs it)
+#define SSF(m, cname, ...) HLE_FORCE_BIG(m, "ssl service: Nextendo's TLS client when online (hle_nxssl.c), else fails", Result, cname, __VA_ARGS__)
 HLE_FORCE("_ZN2nn3ssl10InitializeEv", "same as nnsslInitialize: succeeds, creates no session (cut)", Result, h_ssl_InitCpp, void) { return RES_OK; }
 HLE_FORCE("_ZN2nn3ssl8FinalizeEv", "pairs with Initialize (cut)", Result, h_ssl_FinCpp, void) { return RES_OK; }
-HLE_FORCE("_ZN2nn3ssl7Context6CreateENS1_10SslVersionE", "a session of the local ssl service: succeeds offline, connects to nothing (cut)", Result, h_ssl_CtxCreate, void *self, int v) { (void)self; (void)v; return RES_OK; }
-HLE_FORCE_BIG("_ZN2nn3ssl7Context7DestroyEv", "pairs with Create (cut)", Result, h_ssl_CtxDestroy, void *self) { (void)self; return RES_OK; }
-SSF("_ZN2nn3ssl7Context19RegisterInternalPkiEPmNS1_11InternalPkiE", h_ssl_CtxRegPki, void *self, uint64_t *id, int p) { (void)self; (void)id; (void)p; return RES_FAIL; }
-SSF("_ZN2nn3ssl7Context9RemovePkiEm", h_ssl_CtxRemovePki, void *self, uint64_t id) { (void)self; (void)id; return RES_FAIL; }
+HLE_FORCE_BIG("_ZN2nn3ssl7Context6CreateENS1_10SslVersionE", "a session of the local ssl service: succeeds offline, connects to nothing (cut)", Result, h_ssl_CtxCreate, void *self, int v) { (void)v; if (nx_on()) return nxs_ctx_create(self); (void)self; return RES_OK; }
+HLE_FORCE_BIG("_ZN2nn3ssl7Context7DestroyEv", "pairs with Create (cut)", Result, h_ssl_CtxDestroy, void *self) { if (nx_on()) return nxs_ctx_destroy(self); (void)self; return RES_OK; }
+SSF("_ZN2nn3ssl7Context19RegisterInternalPkiEPmNS1_11InternalPkiE", h_ssl_CtxRegPki, void *self, uint64_t *id, int p) { (void)self; (void)p; if (nx_on()) { if (id) *id = 1; return RES_OK; } (void)id; return RES_FAIL; }
+SSF("_ZN2nn3ssl7Context9RemovePkiEm", h_ssl_CtxRemovePki, void *self, uint64_t id) { (void)self; (void)id; return nx_on() ? RES_OK : RES_FAIL; }
 SSF("_ZN2nn3ssl14BuiltInManager28GetBuiltInCertificateBufSizeEPjPNS0_15CaCertificateIdEj", h_ssl_BiBufSize, uint32_t *o, void *ids, unsigned n) { if (nx_on()) { size_t l; nx_ca(&l); if (o) *o = (uint32_t)(24 + l); return l ? RES_OK : RES_FAIL; } (void)ids; (void)n; if (o) *o = 0; return RES_FAIL; }
 SSF("_ZN2nn3ssl14BuiltInManager22GetBuiltInCertificatesEPPNS1_22BuiltInCertificateInfoEPhjPNS0_15CaCertificateIdEj", h_ssl_BiCerts, void **o, uint8_t *b, unsigned bs, void *ids, unsigned n) { (void)o; (void)b; (void)bs; (void)ids; (void)n; return RES_FAIL; }
-SSF("_ZN2nn3ssl10Connection6CreateEPNS0_7ContextE", h_ssl_CnCreate, void *self, void *ctx) { (void)self; (void)ctx; return RES_FAIL; }
-SSF("_ZN2nn3ssl10Connection7DestroyEv", h_ssl_CnDestroy, void *self) { (void)self; return RES_FAIL; }
-SSF("_ZN2nn3ssl10Connection11DoHandshakeEv", h_ssl_CnHandshake, void *self) { (void)self; return RES_FAIL; }
-SSF("_ZN2nn3ssl10Connection11SetHostNameEPKcj", h_ssl_CnHost, void *self, const char *h, unsigned n) { (void)self; (void)h; (void)n; return RES_FAIL; }
-SSF("_ZN2nn3ssl10Connection9SetIoModeENS1_6IoModeE", h_ssl_CnIoMode, void *self, int m) { (void)self; (void)m; return RES_FAIL; }
-SSF("_ZN2nn3ssl10Connection19SetSessionCacheModeENS1_16SessionCacheModeE", h_ssl_CnCache, void *self, int m) { (void)self; (void)m; return RES_FAIL; }
-SSF("_ZN2nn3ssl10Connection19SetSocketDescriptorEi", h_ssl_CnSock, void *self, int s) { (void)self; (void)s; return RES_FAIL; }
-SSF("_ZN2nn3ssl10Connection12GetLastErrorEPNS_6ResultE", h_ssl_CnLastErr, void *self, uint32_t *r) { (void)self; if (r) *r = RES_FAIL; return RES_FAIL; }
-SSF("_ZN2nn3ssl10Connection18GetVerifyCertErrorEPNS_6ResultE", h_ssl_CnVerifyErr, void *self, uint32_t *r) { (void)self; if (r) *r = RES_FAIL; return RES_FAIL; }
-SSF("_ZN2nn3ssl10Connection4PeekEPcPij", h_ssl_CnPeek, void *self, char *b, int *o, unsigned n) { (void)self; (void)b; (void)n; if (o) *o = 0; return RES_FAIL; }
-SSF("_ZN2nn3ssl10Connection4PollEPNS1_9PollEventES3_j", h_ssl_CnPoll, void *self, void *o, void *i, unsigned t) { (void)self; (void)o; (void)i; (void)t; return RES_FAIL; }
-HLE_FORCE("_ZN2nn3ssl10Connection4ReadEPcj", "ssl service (cut): read returns -1", int, h_ssl_CnRead, void *self, char *b, unsigned n) { (void)self; (void)b; (void)n; return -1; }
-HLE_FORCE("_ZN2nn3ssl10Connection5WriteEPKcj", "ssl service (cut): write returns -1", int, h_ssl_CnWrite, void *self, const char *b, unsigned n) { (void)self; (void)b; (void)n; return -1; }
+SSF("_ZN2nn3ssl10Connection6CreateEPNS0_7ContextE", h_ssl_CnCreate, void *self, void *ctx) { if (nx_on()) return nxs_cn_create(self, ctx); (void)self; (void)ctx; return RES_FAIL; }
+SSF("_ZN2nn3ssl10Connection7DestroyEv", h_ssl_CnDestroy, void *self) { if (nx_on()) return nxs_cn_destroy(self); (void)self; return RES_FAIL; }
+SSF("_ZN2nn3ssl10Connection11DoHandshakeEv", h_ssl_CnHandshake, void *self) { if (nx_on()) return nxs_cn_handshake(self); (void)self; return RES_FAIL; }
+SSF("_ZN2nn3ssl10Connection11DoHandshakeEPjS2_Pcj", h_ssl_CnHandshake4, void *self, uint32_t *sz, uint32_t *cnt, char *b, unsigned bs) { (void)b; (void)bs; if (sz) *sz = 0; if (cnt) *cnt = 0; if (nx_on()) return nxs_cn_handshake(self); (void)self; return RES_FAIL; }
+SSF("_ZN2nn3ssl10Connection11SetHostNameEPKcj", h_ssl_CnHost, void *self, const char *h, unsigned n) { if (nx_on()) return nxs_cn_set_host(self, h, n); (void)self; (void)h; (void)n; return RES_FAIL; }
+SSF("_ZN2nn3ssl10Connection9SetIoModeENS1_6IoModeE", h_ssl_CnIoMode, void *self, int m) { if (nx_on()) return nxs_cn_set_iomode(self, m); (void)self; (void)m; return RES_FAIL; }
+SSF("_ZN2nn3ssl10Connection15SetVerifyOptionENS1_12VerifyOptionE", h_ssl_CnVerify, void *self, int v) { if (nx_on()) return nxs_cn_set_verify(self, v); (void)self; (void)v; return RES_FAIL; }
+SSF("_ZN2nn3ssl10Connection19SetSessionCacheModeENS1_16SessionCacheModeE", h_ssl_CnCache, void *self, int m) { (void)m; if (nx_on()) return nxs_cn_ok(self); (void)self; return RES_FAIL; }
+SSF("_ZN2nn3ssl10Connection20SetRenegotiationModeENS1_17RenegotiationModeE", h_ssl_CnReneg, void *self, int m) { (void)m; if (nx_on()) return nxs_cn_ok(self); (void)self; return RES_FAIL; }
+SSF("_ZN2nn3ssl10Connection9SetOptionENS1_10OptionTypeEb", h_ssl_CnOption, void *self, int o, int v) { (void)o; (void)v; if (nx_on()) return nxs_cn_ok(self); (void)self; return RES_FAIL; }
+SSF("_ZN2nn3ssl10Connection19SetSocketDescriptorEi", h_ssl_CnSock, void *self, int s) { if (nx_on()) return nxs_cn_set_socket(self, s); (void)self; (void)s; return RES_FAIL; }
+SSF("_ZN2nn3ssl10Connection19GetSocketDescriptorEPi", h_ssl_CnGetSock, void *self, int *s) { if (nx_on()) return nxs_cn_get_socket(self, s); (void)self; if (s) *s = -1; return RES_FAIL; }
+SSF("_ZN2nn3ssl10Connection15GetConnectionIdEPm", h_ssl_CnId, void *self, uint64_t *o) { if (nx_on()) return nxs_cn_id(self, o); (void)self; if (o) *o = 0; return RES_FAIL; }
+SSF("_ZN2nn3ssl10Connection12GetLastErrorEPNS_6ResultE", h_ssl_CnLastErr, void *self, uint32_t *r) { if (nx_on()) return nxs_cn_last_error(self, r); (void)self; if (r) *r = RES_FAIL; return RES_FAIL; }
+SSF("_ZN2nn3ssl10Connection18GetVerifyCertErrorEPNS_6ResultE", h_ssl_CnVerifyErr, void *self, uint32_t *r) { if (nx_on()) return nxs_cn_verify_error(self, r); (void)self; if (r) *r = RES_FAIL; return RES_FAIL; }
+SSF("_ZN2nn3ssl10Connection4PeekEPcPij", h_ssl_CnPeek, void *self, char *b, int *o, unsigned n) { if (nx_on()) { long r = nxs_cn_read(self, b, n, 1); if (o) *o = r < 0 ? 0 : (int)r; uint32_t e = RES_OK; if (r < 0) nxs_cn_last_error(self, &e); return e; } (void)self; (void)b; (void)n; if (o) *o = 0; return RES_FAIL; }
+SSF("_ZN2nn3ssl10Connection4ReadEPcPij", h_ssl_CnReadR, void *self, char *b, int *o, unsigned n) { if (nx_on()) { long r = nxs_cn_read(self, b, n, 0); if (o) *o = r < 0 ? 0 : (int)r; uint32_t e = RES_OK; if (r < 0) nxs_cn_last_error(self, &e); return e; } (void)self; (void)b; (void)n; if (o) *o = 0; return RES_FAIL; }
+SSF("_ZN2nn3ssl10Connection5WriteEPKcPij", h_ssl_CnWriteR, void *self, const char *b, int *o, unsigned n) { if (nx_on()) { long r = nxs_cn_write(self, b, n); if (o) *o = r < 0 ? 0 : (int)r; uint32_t e = RES_OK; if (r < 0) nxs_cn_last_error(self, &e); return e; } (void)self; (void)b; (void)n; if (o) *o = 0; return RES_FAIL; }
+SSF("_ZN2nn3ssl10Connection4PollEPNS1_9PollEventES3_j", h_ssl_CnPoll, void *self, uint32_t *o, uint32_t *i, unsigned t) { if (nx_on()) return nxs_cn_poll(self, o, i, t); (void)self; (void)o; (void)i; (void)t; return RES_FAIL; }
+HLE_FORCE_BIG("_ZN2nn3ssl10Connection7PendingEv", "ssl service: bytes in hand (hle_nxssl.c when online), else 0", int, h_ssl_CnPending, void *self) { if (nx_on()) return nxs_cn_pending(self); (void)self; return 0; }
+HLE_FORCE_BIG("_ZN2nn3ssl10Connection4ReadEPcj", "ssl service: Nextendo's TLS client when online (hle_nxssl.c), else read returns -1", int, h_ssl_CnRead, void *self, char *b, unsigned n) { if (nx_on()) return (int)nxs_cn_read(self, b, n, 0); (void)self; (void)b; (void)n; return -1; }
+HLE_FORCE_BIG("_ZN2nn3ssl10Connection5WriteEPKcj", "ssl service: Nextendo's TLS client when online (hle_nxssl.c), else write returns -1", int, h_ssl_CnWrite, void *self, const char *b, unsigned n) { if (nx_on()) return (int)nxs_cn_write(self, b, n); (void)self; (void)b; (void)n; return -1; }
 // C interface: all return nnResult
-#define SSC(m, cname) HLE_FORCE(m, "ssl service (cut): fails", Result, cname, void) { return RES_FAIL; }
+#define SSC(m, cname) HLE_FORCE_BIG(m, "ssl service (cut): fails", Result, cname, void) { static _Atomic int said; if (nx_on() && !atomic_exchange(&said, 1)) LOG("[RED] nextendo: ssl C interface %s called: not served yet (hle_nxssl.c serves the C++ one)", m); return RES_FAIL; }
 SSC("nnsslConnectionCreate", h_nssl_Create) SSC("nnsslConnectionDestroy", h_nssl_Destroy)
 SSC("nnsslConnectionDoHandshakeWithCertBuffer", h_nssl_Handshake) SSC("nnsslConnectionGetConnectionId", h_nssl_GetId)
 SSC("nnsslConnectionGetNextAlpnProto", h_nssl_GetAlpn) SSC("nnsslConnectionGetVerifyCertError", h_nssl_VerifyErr)

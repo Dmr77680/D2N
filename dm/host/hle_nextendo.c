@@ -235,10 +235,13 @@ static int cached(host_cache *c, const char *host, uint8_t ip[4]) {   // 10 minu
 }
 static host_cache g_server_c, g_nat_c;
 static pthread_mutex_t g_dns_mu = PTHREAD_MUTEX_INITIALIZER;
+static char g_last_redirect[256];   // the last name the rules sent to the Nextendo server: the TLS server name of a connection that sets none (hle_nxssl.c)
+void nx_redirect_name(char *out, size_t n) { pthread_mutex_lock(&g_dns_mu); copy_field(out, n, g_last_redirect); pthread_mutex_unlock(&g_dns_mu); }
 static int resolve(const char *name, uint8_t ip[4]) {   // 1 and ip (network order) when the name has an address under the rules
     ensure();
     int kind = classify(name, ip), ok;
     if (kind == H_LITERAL) return 1;
+    if (kind == H_SERVER) { pthread_mutex_lock(&g_dns_mu); copy_field(g_last_redirect, sizeof g_last_redirect, name); pthread_mutex_unlock(&g_dns_mu); }   // (nx_redirect_name)
     if (kind == H_OTHER) ok = host_dns(name, ip);
     else {
         char host[128];
@@ -331,6 +334,7 @@ static int fail(int e) {
 }
 static int slot_of(int fd) { int i = fd - NX_FD_BASE; return i >= 0 && i < NX_FD_MAX && g_fd[i].kind != K_FREE ? i : -1; }
 int nx_is_fd(int fd) { return slot_of(fd) >= 0; }
+int nx_host_fd(int fd) { pthread_mutex_lock(&g_fd_mu); int i = slot_of(fd), h = i >= 0 && g_fd[i].kind == K_SOCK ? g_fd[i].host : -1; pthread_mutex_unlock(&g_fd_mu); return h; }   // the phone's socket under a guest descriptor, -1 (hle_nxssl.c)
 static int fd_new(int kind, int host, int type) {
     pthread_mutex_lock(&g_fd_mu);
     int i = 0;
@@ -743,6 +747,8 @@ int nx_connect(int s, const void *a, unsigned n) { (void)s; (void)a; (void)n; re
 int nx_listen(int s, int b) { (void)s; (void)b; return -1; }
 int nx_accept(int s, void *a, unsigned *n) { (void)s; (void)a; (void)n; return -1; }
 int nx_close(int s) { (void)s; return -1; }
+int nx_host_fd(int fd) { (void)fd; return -1; }
+void nx_redirect_name(char *out, size_t n) { if (n) out[0] = 0; }
 int nx_shutdown(int s, int h) { (void)s; (void)h; return -1; }
 int nx_getpeername(int s, void *a, unsigned *n) { (void)s; (void)a; (void)n; return -1; }
 int nx_getsockname(int s, void *a, unsigned *n) { (void)s; (void)a; (void)n; return -1; }

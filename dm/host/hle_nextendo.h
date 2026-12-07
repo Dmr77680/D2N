@@ -31,6 +31,8 @@ const uint8_t *nx_ca(size_t *len);       // Nextendo's CA in DER; NULL without o
 
 // ---- sockets: guest conventions in, guest conventions out (-1 and the error code set) ----
 int nx_is_fd(int fd);
+int nx_host_fd(int fd);                  // the phone's socket under a guest socket descriptor, -1 (hle_nxssl.c)
+void nx_redirect_name(char *out, size_t n);   // the last name sent to the Nextendo server, "" (a TLS server name when the game sets none)
 int nx_socket(int family, int type, int protocol);
 int nx_bind(int s, const void *sa, unsigned n);
 int nx_connect(int s, const void *sa, unsigned n);
