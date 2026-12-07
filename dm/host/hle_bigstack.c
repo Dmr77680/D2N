@@ -30,7 +30,7 @@ uintptr_t dm_bigstack_top(uintptr_t sp) {
     uint8_t *top = pthread_getspecific(g_bs_key);
     if (!top) {
         uint8_t *m = mmap(NULL, BS_SIZE + BS_GUARD, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
-        if (m == MAP_FAILED) { LOG("[RED] big stack mapping failed, staying on the guest stack this time"); return 0; }
+        if (m == MAP_FAILED) { fputs("[dm] [RED] big stack mapping failed, staying on the guest stack this time\n", stderr); return 0; }   // (not LOG: on Android LOG comes back here)
         mprotect(m, BS_GUARD, PROT_NONE);   // guard page: running off the host stack itself crashes here instead of quietly corrupting another mapping
         top = m + BS_GUARD + BS_SIZE;
         pthread_setspecific(g_bs_key, top);
@@ -95,3 +95,16 @@ void *dm_bigstack_caller(void *ra) {
     void **top = ra == (void *)dm_bigstack_ret ? pthread_getspecific(g_bs_key) : NULL;   // set: a switch happened on this thread
     return top ? top[-1] : ra;
 }
+
+#if defined(__ANDROID__)
+// dm.h LOG on Android: the line is formatted and written by dm_log_vap, reached through dm_bigstack_enter (a stub as HLE_FORCE_BIG makes), so a caller on a game thread's
+// own stack has the host stack under fprintf; a host thread's call goes straight through. The va_list stays where dm_logf made it and is passed by address (one register)
+#include <stdarg.h>
+#include <stdio.h>
+static void dm_log_vap(const char *fmt, va_list *ap) __attribute__((used));
+static void dm_log_vap(const char *fmt, va_list *ap) { flockfile(stderr); vfprintf(stderr, fmt, *ap); fputc('\n', stderr); funlockfile(stderr); }
+extern void dm_log_vap_bs(const char *fmt, va_list *ap);
+__asm__(".text\n.p2align 2\n.globl " PLAT_ASM_SYM(dm_log_vap_bs) "\n" PLAT_ASM_HIDDEN " " PLAT_ASM_SYM(dm_log_vap_bs) "\n" PLAT_ASM_SYM(dm_log_vap_bs) ":\n"
+        "    adrp x16, " PLAT_ASM_PAGE(dm_log_vap) "\n    add x16, x16, " PLAT_ASM_PAGEOFF(dm_log_vap) "\n    b " PLAT_ASM_SYM(dm_bigstack_enter) "\n");
+void dm_logf(const char *fmt, ...) { va_list ap; va_start(ap, fmt); dm_log_vap_bs(fmt, &ap); va_end(ap); }
+#endif

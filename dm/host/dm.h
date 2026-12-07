@@ -28,7 +28,14 @@ static inline int dm_host_thread_join(pthread_t thread, void **result) {
 }
 
 // The message and its newline under one stream lock: written apart, another thread's line could land between them and two messages share a log line
+#if defined(__ANDROID__)
+// D2N (2026-12-07): on Android a line is written through dm_logf, which formats it on the thread's big host stack when the caller runs on a game thread's own stack
+// (hle_bigstack.c): Mario Kart 8 Deluxe's network threads have a few KB, and fprintf from a take-over there ran past the stack's end (SIGSEGV in fprintf, twice)
+void dm_logf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+#define LOG(...) dm_logf("[dm] " __VA_ARGS__)
+#else
 #define LOG(...) do { flockfile(stderr); fprintf(stderr, "[dm] " __VA_ARGS__); fputc('\n', stderr); funlockfile(stderr); } while (0)
+#endif
 #define die(...) do { LOG("FATAL " __VA_ARGS__); abort(); } while (0)
 #include "plat/plat.h"   // the services whose system interface differs between Apple and Android (time, thread slots, thread suspension, memory copies, ...)
 
