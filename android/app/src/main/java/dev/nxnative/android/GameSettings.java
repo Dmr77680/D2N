@@ -496,6 +496,9 @@ final class GameSettings {
             updateRows.run();
         }
 
+        if (MiiFirmware.wants(id))   // D2N: the optional Mii heads import (MiiFirmware), on the game's own page
+            options.add(new Ui.Setting(a, "\uD83D\uDE42", Tx.s(R.string.mii_title), v -> MiiFirmware.start(a)).chevron(a)
+                    .value(Tx.s(MiiFirmware.present(a) ? R.string.mii_row_have : R.string.mii_row_add)));
         if (Prefs.cheatsGame(id)) CheatsUi.rows(a, g, options::add, again);   // a profile with cheat files (game.tsv cheats): the switch, off by default, and the files
         { Profile mp = Profile.of(id); if (mp != null && mp.mods) ModsUi.row(a, g, options::add, again); }   // game.tsv mods 1: folders of replacement files over the RomFS
         if (LinkPlay.has(id))
