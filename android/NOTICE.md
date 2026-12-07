@@ -132,3 +132,7 @@ and `hle_friends.c`) and the launcher's [`Nextendo.java`](app/src/main/java/dev/
 (`native/probe/src/nextendo.c`), the addrinfo, msghdr and certificate layouts and the socket answers (`native/probe/src/npln.c`), the PEM reader (`native/probe/src/lobby_ca.c`) and the
 sign-in flow (`docs/contracts/NEXTENDO_API.md`), rewritten for this host's takeovers. Thanks to them. Nextendo Network is an independent community service; Banana-Den is not
 affiliated with it, with Nintendo, nxnative or Eden.
+
+## Peanuts Native
+
+Two graphics fixes for Mario Kart 8 Deluxe come from Peanuts Native (https://github.com/igawa6/peanuts-native, MIT License, Copyright (c) 2026 seedds): a GPU-drawn image that outlives its texture object for two frames (`dm/gfx/vk_android/vka_tex.c`, `linger_*`, from 835bf7a3) and block-compressed render target levels smaller than one block (`dm/gfx/vk_android/vka_draw.c`, from 24822a03).

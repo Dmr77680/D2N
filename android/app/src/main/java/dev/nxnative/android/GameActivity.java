@@ -624,6 +624,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             // highest clock, so it did not stop that console's restarts: the GPU at full speed switch below does (GpuClock)
             env.add("DM_VK_GPU_FLOOR_AUTO=1");
         }
+        // D2N, 2026-12-07: the lingering of GPU-drawn images (vka_tex.c linger_keep, from Peanuts Native, for Mario Kart 8 Deluxe's black frames) is for Switch 1 titles;
+        // Mario Kart World keeps its images as before (its 8 GB memory plan was measured without it). An env.txt line of the player's comes later and wins
+        if (!id.startsWith("01")) env.add("DM_VK_TEX_LINGER=0");
         // D2N: Game settings › Performance › GPU at full speed (Prefs.gpuFull). Off: no GPU clock floor (DM_VK_GPU_FLOOR=0), the phone's own governor picks the clock, as for
         // any other game. Off by default on an overclocked Adreno (GpuClock.overclock: a Retroid Pocket 5 at 905 MHz, rated 587, restarted twice in an evening with the floor
         // holding 905 the whole game), on elsewhere (the floor as before). An env.txt line of the player's comes later and wins
