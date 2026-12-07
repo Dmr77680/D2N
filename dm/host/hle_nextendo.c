@@ -34,7 +34,7 @@ int nx_on(void) {
 }
 
 typedef struct {
-    char token[2048];
+    char token[2048], nnex[2048];
     uint64_t expires, pid, account;
     char username[64], server[128], nat[128], ca[512];
 } nx_session;
@@ -74,6 +74,7 @@ static void session_read(void) {
             if (!eq) continue;
             *eq = 0; const char *k = line, *v = eq + 1;
             if (!strcmp(k, "token")) copy_field(s.token, sizeof s.token, v);
+            else if (!strcmp(k, "nnex")) copy_field(s.nnex, sizeof s.nnex, v);
             else if (!strcmp(k, "expires")) s.expires = strtoull(v, NULL, 10);
             else if (!strcmp(k, "pid")) s.pid = strtoull(v, NULL, 10);
             else if (!strcmp(k, "account")) s.account = hex64(v);
@@ -97,6 +98,11 @@ static void session_read(void) {
         LOG("nextendo: session ready (token %u bytes, %lld min left, server %s, nat %s, CA %s)", (unsigned)strlen(s.token), left, s.server,
             s.nat[0] ? s.nat : "(none)", s.ca[0] ? "file" : "(none)");
         if (s.expires && s.expires <= now) LOG("[RED] nextendo: the session's token has expired: open the launcher again to refresh it");
+        if (DM_GAME_PROGRAM_ID >> 56 == 0x01) {
+            int dots = 0; for (const char *c = s.nnex; *c; c++) dots += *c == '.';
+            if (s.nnex[0] && printable(s.nnex, 0)) LOG("nextendo: NEX login token (GET /api/nex-token, as DEN) %u bytes, %d dots, %s the session's", (unsigned)strlen(s.nnex), dots, strcmp(s.nnex, s.token) ? "not" : "the same as");
+            else LOG("[RED] nextendo: no NEX login token from GET /api/nex-token in the session file: the id token carries the session's (open the launcher again)");
+        }
     } else if (f) {
         LOG("[RED] nextendo: the session file is incomplete (token, pid or server missing): sign in to Nextendo again in the launcher");
     }
@@ -142,14 +148,21 @@ static void random_bytes(uint8_t *b, size_t n) {
 }
 size_t nx_token(char *out, size_t cap) {
     ensure();
-    static char claims[2048 + 640];
-    static const char header[] = "{\"alg\":\"RS256\",\"typ\":\"JWT\"}";
+    static char claims[4096];
+    static const char header_npln[] = "{\"alg\":\"RS256\",\"typ\":\"JWT\"}";
+    // A Switch 1 title's NEX login takes DEN's id token (den2 acc.cpp BuildIdToken): kid / typ id_token / jku in the header, jku and the "nintendo"
+    // claim in the body, the nx2 token of GET /api/nex-token in nnex, and a 2048-bit RS256-sized signature. Mario Kart World keeps the shape it goes online with
+    static const char header_nex[] = "{\"alg\":\"RS256\",\"kid\":\"nextendo-baas-key-1\",\"typ\":\"id_token\",\"jku\":\"https://e0d67c509fb203858ebcb2fe3f88c2aa.baas.nintendo.com/1.0.0/certificates\"}";
+    const int nex = DM_GAME_PROGRAM_ID >> 56 == 0x01;
+    const char *header = nex ? header_nex : header_npln;
+    const size_t hlen = strlen(header);
     size_t total = 0;
     pthread_mutex_lock(&g_mu);
     if (g_have) {
-        char sub[17], di[17], jti[37]; uint8_t j[16], sig[64];
+        char sub[17], di[17], jti[37]; uint8_t j[16], sig[256];
+        const size_t siglen = nex ? 256 : 64;
         pid_hex("sub", g_s.pid, sub); pid_hex("di", g_s.pid, di);
-        random_bytes(j, sizeof j); random_bytes(sig, sizeof sig);
+        random_bytes(j, sizeof j); random_bytes(sig, siglen);
         j[6] = (uint8_t)((j[6] & 0x0f) | 0x40); j[8] = (uint8_t)((j[8] & 0x3f) | 0x80);
         snprintf(jti, sizeof jti, "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x", j[0], j[1], j[2], j[3], j[4], j[5], j[6], j[7],
                  j[8], j[9], j[10], j[11], j[12], j[13], j[14], j[15]);
@@ -159,18 +172,24 @@ size_t nx_token(char *out, size_t cap) {
         // tv is the running game's display version (DEN sends the installed title's): it was "1.8.0" for every game, and Nextendo answered Mario Kart 8 Deluxe 4.0.1's
         // NEX login with error 2306-0819, "a software update is required" (D2N, 2026-12-07)
         const char *dm_display_version(void);
-        int n = snprintf(claims, sizeof claims,
+        const char *nnex = nex && g_s.nnex[0] ? g_s.nnex : g_s.token;
+        int n = nex ? snprintf(claims, sizeof claims,
+                         "{\"sub\":\"%s\",\"aud\":\"ed9e2f05d286f7b8\",\"iss\":\"https://e0d67c509fb203858ebcb2fe3f88c2aa.baas.nintendo.com\",\"typ\":\"id_token\",\"iat\":%lld,\"exp\":%lld,"
+                         "\"jku\":\"https://e0d67c509fb203858ebcb2fe3f88c2aa.baas.nintendo.com/1.0.0/certificates\",\"jti\":\"%s\",\"di\":\"%s\",\"sn\":\"XAW10000000000\",\"bs:did\":\"%s\","
+                         "\"nintendo\":{\"dt\":\"NX Prod 1\",\"pc\":\"HAC\",\"di\":\"%s\",\"sn\":\"XAW10000000000\",\"ist\":false},\"nnex\":\"%s\",\"tv\":\"%s\",\"hm\":true}",
+                         sub, iat, iat + 3 * 60 * 60, jti, di, di, di, nnex, dm_display_version())
+                       : snprintf(claims, sizeof claims,
                          "{\"iss\":\"https://e0d67c509fb203858ebcb2fe3f88c2aa.baas.nintendo.com\",\"aud\":\"ed9e2f05d286f7b8\",\"typ\":\"id_token\",\"sub\":\"%s\","
                          "\"jti\":\"%s\",\"di\":\"%s\",\"bs:did\":\"%s\",\"sn\":\"XAW10000000000\",\"hm\":true,\"tv\":\"%s\",\"iat\":%lld,\"exp\":%lld,\"nnex\":\"%s\"}",
                          sub, jti, di, di, dm_display_version(), iat, iat + 3 * 60 * 60, g_s.token);
         if (n > 0 && (size_t)n < sizeof claims) {
-            size_t need = b64url_len(sizeof header - 1) + 1 + b64url_len((size_t)n) + 1 + b64url_len(sizeof sig);
+            size_t need = b64url_len(hlen) + 1 + b64url_len((size_t)n) + 1 + b64url_len(siglen);
             if (out && need < cap) {
-                total = b64url((const uint8_t *)header, sizeof header - 1, out);
+                total = b64url((const uint8_t *)header, hlen, out);
                 out[total++] = '.';
                 total += b64url((const uint8_t *)claims, (size_t)n, out + total);
                 out[total++] = '.';
-                total += b64url(sig, sizeof sig, out + total);
+                total += b64url(sig, siglen, out + total);
                 out[total] = 0;
             }
         }

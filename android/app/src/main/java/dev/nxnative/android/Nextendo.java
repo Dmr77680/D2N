@@ -180,7 +180,7 @@ final class Nextendo {
         Context app = c.getApplicationContext();
         if (!signedIn(app) || !enabled(app)) return;
         long now = System.currentTimeMillis(), at = p(app).getLong("session_at", 0);
-        if (sessionFile(app).isFile() && now - at < 60 * 60 * 1000L) return;   // the nx2 lasts a day: an hour-old session still has most of it
+        if (sessionFile(app).isFile() && now - at < 60 * 60 * 1000L && p(app).getInt("session_v", 1) >= 2) return;   // the nx2 lasts a day: an hour-old session still has most of it (v2: with the NEX login token)
         synchronized (Nextendo.class) { if (now - lastRefresh < 15000) return; lastRefresh = now; }
         new Thread(() -> { String why = fetchSession(app); if (why != null) Log.w(TAG, "session: " + why); }, "nextendo-session").start();
     }
@@ -194,6 +194,7 @@ final class Nextendo {
             String token = t.optString("nex_token", "");
             long pid = t.optLong("pid", 0);
             if (token.isEmpty() || pid == 0) return "Nextendo gave no game token";
+            String nnex = nexLoginToken(access);
             JSONObject net = new JSONObject(get(API + "/developers/network-config", access));
             String server = net.optString("server_host", ""), nat = net.optString("nat_host", ""), ca = net.optString("ca_pem", "");
             if (server.isEmpty()) return "Nextendo gave no server address";
@@ -203,13 +204,14 @@ final class Nextendo {
             long expires = System.currentTimeMillis() + t.optLong("expires_in", 86400) * 1000L;
             StringBuilder sb = new StringBuilder();
             sb.append("token=").append(token).append('\n').append("expires=").append(expires).append('\n').append("pid=").append(pid).append('\n');
+            if (nnex.matches("[\\x21-\\x7e]{1,2000}") && nnex.indexOf('"') < 0 && nnex.indexOf('\\') < 0) sb.append("nnex=").append(nnex).append('\n');
             String account = t.optString("npln_account_id", t.optString("account_hex", ""));
             if (account.matches("[0-9a-fA-F]{1,16}")) sb.append("account=").append(account).append('\n');
             sb.append("username=").append(name.replaceAll("[\\r\\n]", " ")).append('\n').append("server=").append(server).append('\n');
             if (!nat.isEmpty()) sb.append("nat=").append(nat).append('\n');
             if (caFile.isFile()) sb.append("ca=").append(caFile.getAbsolutePath()).append('\n');
             write(sessionFile(c), sb.toString());
-            p(c).edit().putLong("session_at", System.currentTimeMillis()).putString("username", name).putString("friend_code", t.optString("friend_code", friendCode(c))).apply();
+            p(c).edit().putLong("session_at", System.currentTimeMillis()).putInt("session_v", 2).putString("username", name).putString("friend_code", t.optString("friend_code", friendCode(c))).apply();
             return null;
         } catch (HttpError e) {
             if (e.code == 403) return "the Nextendo link lacks a permission: sign in again";
@@ -218,6 +220,24 @@ final class Nextendo {
         } catch (Exception e) {
             return "Nextendo could not be reached (" + e.getMessage() + ")";
         }
+    }
+
+    /**
+     * The token a Switch 1 game's NEX login carries in its id token's nnex claim: DEN (web_service/nextendo_api.cpp FetchNexToken) asks
+     * GET /api/nex-token for it each time; the session's token comes from POST. Empty when Nextendo gives none (the game then uses the session's token)
+     */
+    static String nexLoginToken(String access) {
+        try {
+            String body = get(API + "/nex-token", access).trim();
+            if (!body.startsWith("{")) return body;
+            JSONObject j = new JSONObject(body);
+            for (String k : new String[] {"nex_token", "nx2", "nnex", "token", "access_token"}) { String v = j.optString(k, ""); if (!v.isEmpty()) return v; }
+            JSONObject d = j.optJSONObject("data");
+            if (d != null) for (String k : new String[] {"nex_token", "nx2", "nnex", "token"}) { String v = d.optString(k, ""); if (!v.isEmpty()) return v; }
+        } catch (Exception e) {
+            Log.w(TAG, "nnex: GET /nex-token: " + (e instanceof HttpError ? e.getMessage() : e.getClass().getSimpleName()));
+        }
+        return "";
     }
 
     /** A valid access token (refreshed when it has less than a minute left), or null when the account is no longer linked */
