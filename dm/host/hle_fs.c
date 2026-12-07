@@ -670,8 +670,26 @@ HLE_FORCE("_ZN2nn2fs17MountAddOnContentEPKciPvm", "fsp-srv; add-on content → D
 #define SYSDATA_MIIMODEL 0x0100000000000802ull
 #define SYSDATA_MIIMODEL_SW2 0x0400000000000849ull
 int dm_mii_standin(const char *dir);
+// DM_MII_MODEL=<folder> (the Android app's files/miimodel, which the player fills with the MiiModel files of his own console; the app never ships them): the real
+// MiiModel, mounted as it is, so Mario Kart 8 Deluxe draws Mii heads. The stand-in when the folder lacks one of the six files the SDK reads whole (after Peanuts Native, MIT)
+static int sysdata_real_mii(char *dir, size_t n) {
+    static const char *need[] = {"NXTextureLowLinear.dat", "NXTextureLowSRGB.dat", "NXTextureMidLinear.dat", "NXTextureMidSRGB.dat", "ShapeMid.dat", "ShapeHigh.dat"};
+    static int logged;
+    const char *e = getenv("DM_MII_MODEL"); struct stat st;
+    if (!e || !*e || snprintf(dir, n, "%s", e) >= (int)n) return 0;
+    for (int i = 0; i < 6; i++) {
+        char p[1200]; snprintf(p, sizeof p, "%s/%s", e, need[i]);
+        if (stat(p, &st) || !S_ISREG(st.st_mode) || !st.st_size) {
+            if (!logged++) LOG("mii: the miimodel folder has no %s: the host's stand-in, Mii heads draw nothing", need[i]);
+            return 0;
+        }
+    }
+    if (!logged++) LOG("mii: MiiModel system data from the player's miimodel folder (DM_MII_MODEL): Mii heads are drawn");
+    return 1;
+}
 static int sysdata_dir(char *dir, size_t n, uint64_t id) {
     char t[1024];
+    if (id == SYSDATA_MIIMODEL && sysdata_real_mii(dir, n)) return 1;   // the player's MiiModel first
     if ((id != SYSDATA_MIIMODEL && id != SYSDATA_MIIMODEL_SW2) || snprintf(dir, n, "%s_sysdata/mii", envdir("DM_TEMP", "run/platform/temp", t, sizeof t)) >= (int)n) return 0;
     return dm_mii_standin(dir);
 }

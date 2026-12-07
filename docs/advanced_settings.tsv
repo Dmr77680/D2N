@@ -155,6 +155,7 @@ DM_MEM_FILEBACK_MB	developer	Memory			text			both
 DM_MEM_RSSLOG	developer	Memory			text			both							
 DM_METAL_CAPTURE	internal	Diagnostics			text			both						Mac or iOS only	
 DM_METAL_HUD	internal	Game			text			both						Mac or iOS only	
+DM_MII_MODEL	developer	Diagnostics			text			both							
 DM_MODULE_ARENA	developer	Memory			text			both							
 DM_MOTION	developer	Input			text			both							
 DM_MOTION_ACC_SIGN	developer	Input			text			both							
