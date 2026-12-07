@@ -155,11 +155,14 @@ size_t nx_token(char *out, size_t cap) {
                  j[8], j[9], j[10], j[11], j[12], j[13], j[14], j[15]);
         struct timespec ts; clock_gettime(CLOCK_REALTIME, &ts);
         long long iat = (long long)ts.tv_sec;
-        // Nextendo's reference claims (wiki.nextendo.network/developers, "Game login"): the server reads nnex (and tv); the rest makes it look like the console's token
+        // Nextendo's reference claims (wiki.nextendo.network/developers, "Game login"): the server reads nnex (and tv); the rest makes it look like the console's token.
+        // tv is the running game's display version (DEN sends the installed title's): it was "1.8.0" for every game, and Nextendo answered Mario Kart 8 Deluxe 4.0.1's
+        // NEX login with error 2306-0819, "a software update is required" (D2N, 2026-12-07)
+        const char *dm_display_version(void);
         int n = snprintf(claims, sizeof claims,
                          "{\"iss\":\"https://e0d67c509fb203858ebcb2fe3f88c2aa.baas.nintendo.com\",\"aud\":\"ed9e2f05d286f7b8\",\"typ\":\"id_token\",\"sub\":\"%s\","
-                         "\"jti\":\"%s\",\"di\":\"%s\",\"bs:did\":\"%s\",\"sn\":\"XAW10000000000\",\"hm\":true,\"tv\":\"1.8.0\",\"iat\":%lld,\"exp\":%lld,\"nnex\":\"%s\"}",
-                         sub, jti, di, di, iat, iat + 3 * 60 * 60, g_s.token);
+                         "\"jti\":\"%s\",\"di\":\"%s\",\"bs:did\":\"%s\",\"sn\":\"XAW10000000000\",\"hm\":true,\"tv\":\"%s\",\"iat\":%lld,\"exp\":%lld,\"nnex\":\"%s\"}",
+                         sub, jti, di, di, dm_display_version(), iat, iat + 3 * 60 * 60, g_s.token);
         if (n > 0 && (size_t)n < sizeof claims) {
             size_t need = b64url_len(sizeof header - 1) + 1 + b64url_len((size_t)n) + 1 + b64url_len(sizeof sig);
             if (out && need < cap) {
