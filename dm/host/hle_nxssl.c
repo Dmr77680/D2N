@@ -9,6 +9,7 @@
 #include "hle.h"
 #include "hle_nextendo.h"
 #include "hle_nxssl.h"
+#include "nex_trace.h"
 #include <string.h>
 #include <pthread.h>
 
@@ -42,6 +43,7 @@ typedef struct {
     mbedtls_ssl_context ssl;
     int ssl_up;
     unsigned char rbuf[16384]; size_t rlen;   // decrypted bytes a Peek took and a Read has not yet (mbedTLS has no peek)
+    nex_dir nex[2];               // nex_trace.h: what the game read [0] and wrote [1], read as NEX calls for the log
 } cn_t;
 
 static cn_t g_cn[CN_MAX];
@@ -127,6 +129,10 @@ static void http_note(cn_t *c, const unsigned char *b, size_t n, int out) {
 static void trace(cn_t *c, const char *what, long r) {   // the first online runs: each I/O call and what it gave (the game's HTTP / WebSocket client is not known yet)
     static _Atomic int said; if (atomic_fetch_add(&said, 1) < 120) LOG("nextendo: ssl %llu %s -> %ld%s", (unsigned long long)c->id, what, r, r < 0 && c->last == R_WOULDBLOCK ? " (would block)" : r < 0 && c->last == R_TIMEOUT ? " (timeout)" : "");
 }
+// The NEX calls and answers that go through a connection (nex_trace.h), up to 600 lines a run: they say which call Nextendo refused, and with what
+static void nex_say(const char *line) { LOG("nextendo: %s", line); }
+static int g_nex_budget = 600;
+static void nex_note(cn_t *c, const void *b, size_t n, int out) { if (n && g_nex_budget > 0) nex_feed(&c->nex[out], (const unsigned char *)b, n, out, nex_say, &g_nex_budget); }
 static int want(int r) { return r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE || r == MBEDTLS_ERR_SSL_ASYNC_IN_PROGRESS || r == MBEDTLS_ERR_SSL_CRYPTO_IN_PROGRESS || r == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET; }
 
 // ---- Context: a session of the service; its id, nothing else to keep
@@ -152,6 +158,7 @@ uint32_t nxs_cn_destroy(void *self) {
         static _Atomic int n; if (atomic_fetch_add(&n, 1) < 100) LOG("nextendo: ssl connection %llu closed (%s): %llu bytes sent, %llu received", (unsigned long long)c->id, c->host[0] ? c->host : "?", (unsigned long long)c->sent, (unsigned long long)c->rcvd);
         if (c->ssl_up) { if (c->done) mbedtls_ssl_close_notify(&c->ssl); mbedtls_ssl_free(&c->ssl); }
         if (c->fd >= 0) close(c->fd);
+        nex_free(&c->nex[0]); nex_free(&c->nex[1]);
         memset(c, 0, sizeof *c);
     }
     pthread_mutex_unlock(&g_mu);
@@ -230,7 +237,7 @@ long nxs_cn_read(void *self, void *b, unsigned n, int peek) {
     if (got > 0) {
         size_t k = (size_t)got < n ? (size_t)got : n;
         memcpy(b, c->rbuf, k);
-        if (!peek) { c->rlen -= k; memmove(c->rbuf, c->rbuf + k, c->rlen); }
+        if (!peek) { nex_note(c, c->rbuf, k, 0); c->rlen -= k; memmove(c->rbuf, c->rbuf + k, c->rlen); }
         got = (long)k;
     }
     trace(c, peek ? "peek" : "read", got);
@@ -248,6 +255,7 @@ long nxs_cn_write(void *self, const void *b, unsigned n) {
         if (c->io_mode == IO_NONBLOCKING) { if (off) break; c->last = R_WOULDBLOCK; return -1; }
         if (!wait_io(c, r, 100) && (waited += 100) >= 60000) { c->last = R_TIMEOUT; return off ? (long)off : -1; }
     }
+    nex_note(c, b, off, 1);
     trace(c, "write", (long)off);
     return (long)off;
 }
