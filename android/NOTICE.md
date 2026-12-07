@@ -135,4 +135,4 @@ affiliated with it, with Nintendo, nxnative or Eden.
 
 ## Peanuts Native
 
-Two graphics fixes for Mario Kart 8 Deluxe come from Peanuts Native (https://github.com/igawa6/peanuts-native, MIT License, Copyright (c) 2026 seedds): a GPU-drawn image that outlives its texture object for two frames (`dm/gfx/vk_android/vka_tex.c`, `linger_*`, from 835bf7a3) and block-compressed render target levels smaller than one block (`dm/gfx/vk_android/vka_draw.c`, from 24822a03).
+A graphics fix for Mario Kart 8 Deluxe comes from Peanuts Native (https://github.com/igawa6/peanuts-native, MIT License, Copyright (c) 2026 seedds): a GPU-drawn image that outlives its texture object for two frames (`dm/gfx/vk_android/vka_tex.c`, `linger_*`, from 835bf7a3).
