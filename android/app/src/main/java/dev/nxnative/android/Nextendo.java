@@ -52,7 +52,10 @@ final class Nextendo {
 
     private Nextendo() {}
 
-    private static SharedPreferences p(Context c) { return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
+    // MODE_MULTI_PROCESS: the launcher and the game (process :game) both use the account, and its refresh token rotates at every refresh; with MODE_PRIVATE
+    // each process kept its own copy in memory, so one refreshed with a token the other had already used, Nextendo answered 400, and the player was signed out
+    @SuppressWarnings("deprecation")
+    private static SharedPreferences p(Context c) { return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_MULTI_PROCESS); }
     static boolean signedIn(Context c) { return !p(c).getString("refresh", "").isEmpty(); }
     static String username(Context c) { return p(c).getString("username", ""); }
     static String friendCode(Context c) { return p(c).getString("friend_code", ""); }
@@ -241,19 +244,30 @@ final class Nextendo {
     }
 
     /** A valid access token (refreshed when it has less than a minute left), or null when the account is no longer linked */
+    // One refresh at a time across the app's processes (the launcher, the game's :game): a lock file in the app's files, and the token read again inside it
+    private static final Object TOKEN_LOCK = new Object();
     static String accessToken(Context c) throws Exception {
-        SharedPreferences s = p(c);
-        String access = s.getString("access", "");
-        if (!access.isEmpty() && s.getLong("access_until", 0) > System.currentTimeMillis() + 60000) return access;
-        String refresh = s.getString("refresh", "");
-        if (refresh.isEmpty()) return null;
-        try {
-            saveTokens(c, new JSONObject(post(API + "/oauth/token", "grant_type=refresh_token&refresh_token=" + enc(refresh) + "&client_id=" + enc(CLIENT_ID), null)));
-        } catch (HttpError e) {
-            if (e.code == 400 || e.code == 401) { signOut(c); return null; }   // the link was revoked or expired (30 days unused): sign in again
-            throw e;
+        synchronized (TOKEN_LOCK) {
+            try (java.io.RandomAccessFile f = new java.io.RandomAccessFile(new File(dir(c), "token.lock"), "rw"); java.nio.channels.FileLock l = f.getChannel().lock()) {
+                SharedPreferences s = p(c);   // read under the lock: another process may have refreshed meanwhile
+                String access = s.getString("access", "");
+                if (!access.isEmpty() && s.getLong("access_until", 0) > System.currentTimeMillis() + 60000) return access;
+                String refresh = s.getString("refresh", "");
+                if (refresh.isEmpty()) return null;
+                try {
+                    saveTokens(c, new JSONObject(post(API + "/oauth/token", "grant_type=refresh_token&refresh_token=" + enc(refresh) + "&client_id=" + enc(CLIENT_ID), null)));
+                } catch (HttpError e) {
+                    if (e.code == 400 || e.code == 401) {
+                        String now = p(c).getString("refresh", "");
+                        if (!now.isEmpty() && !now.equals(refresh)) { Log.w(TAG, "token: another refresh came first, its token is used"); return p(c).getString("access", ""); }
+                        Log.w(TAG, "token: Nextendo refused the refresh (" + e.code + "): signed out");
+                        signOut(c); return null;   // the link was revoked or expired (30 days unused): sign in again
+                    }
+                    throw e;
+                }
+                return p(c).getString("access", "");
+            }
         }
-        return s.getString("access", "");
     }
     private static void saveTokens(Context c, JSONObject t) throws Exception {
         String access = t.getString("access_token");
