@@ -1425,5 +1425,6 @@ void vka_gpu_floor(void) {
     int again = !V.perf_hint && (f >= sent_f + 30 || f < sent_f);
     if (again) sent_f = f;
     floor_set_(s, 0, again);
+    { void vka_gpu_floor_beat(int); if (g_kg_host && !V.perf_hint) vka_gpu_floor_beat(s); }   // the floor reaches the clock on "highest only" kernels (vka_gpubeat.c, from Peanuts Native)
 }
 #endif
