@@ -845,6 +845,9 @@ public final class MainActivity extends Activity {
         nx.addView(new Ui.Setting(this, "\uD83C\uDFC1", Tx.s(R.string.nextendo_play_online), null)
                 .toggle(this, Nextendo.enabled(this), (b, on) -> { Nextendo.enabled(this, on); if (on) Nextendo.refreshAsync(this); })
                 .value(Tx.s(R.string.nextendo_play_online_note)).view);
+        // D2N: the optional Mii heads import (MiiFirmware), always here, also after "Don't show again" on the message at a game's start
+        nx.addView(new Ui.Setting(this, "\uD83D\uDE42", Tx.s(R.string.mii_title), v -> MiiFirmware.start(this)).chevron(this)
+                .value(Tx.s(MiiFirmware.present(this) ? R.string.mii_row_have : R.string.mii_row_add)).view);
 
         Ui.add(content, Ui.section(this, Tx.s(R.string.common_appearance)), Ui.SECTION_GAP);
         LinearLayout look = settingsCard(content);
@@ -2555,7 +2558,7 @@ public final class MainActivity extends Activity {
     }
 
     /** After the Mii heads import: the Advanced page shows the new state */
-    void miiChanged() { if (advancedOpen) openAdvanced(advancedTitleId, advancedName); }
+    void miiChanged() { if (advancedOpen) openAdvanced(advancedTitleId, advancedName); else if (settingsPage) build(); }
 
     /** The overlay's master switch and its items (Overlay.rows); the main screen's switch follows the master switch */
     private void overlayItems() {

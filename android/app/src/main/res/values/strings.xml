@@ -1577,4 +1577,6 @@
     <string name="mii_unavailable">The firmware reader is not in this build.</string>
     <string name="mii_settings_add">Mii heads: add keys and firmware</string>
     <string name="mii_settings_have">Mii heads: added (tap to replace)</string>
+    <string name="mii_row_add">Add your keys and firmware to see the real Mii heads</string>
+    <string name="mii_row_have">Added: tap to replace</string>
 </resources>

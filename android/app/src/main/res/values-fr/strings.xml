@@ -1502,4 +1502,6 @@
     <string name="mii_unavailable">Le lecteur de firmware n\'est pas dans cette version.</string>
     <string name="mii_settings_add">Têtes des Mii : ajouter clés et firmware</string>
     <string name="mii_settings_have">Têtes des Mii : ajoutées (toucher pour remplacer)</string>
+    <string name="mii_row_add">Ajoute tes clés et ton firmware pour voir les vraies têtes des Mii</string>
+    <string name="mii_row_have">Ajoutées : toucher pour remplacer</string>
 </resources>
