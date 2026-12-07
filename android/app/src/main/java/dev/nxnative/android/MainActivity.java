@@ -659,10 +659,9 @@ public final class MainActivity extends Activity {
         }
     };
 
-    /** D2N: the app's purpose in two lines, with Nextendo and DEN's Discord a tap away */
+    /** D2N: the players online, how to play online, with Nextendo and DEN's Discord a tap away (no title: D2N runs more than one game now) */
     private View d2nCard() {
         LinearLayout c = Ui.card(this);
-        c.addView(Ui.heading(this, Tx.s(R.string.d2n_title)));
         onlineLine = Ui.add(c, Ui.text(this, "", 14, R.color.bn_leaf, 700), 2);   // players in the game on Nextendo now, every 30 s while Home shows
         onlineLine.setVisibility(View.GONE);
         Ui.add(c, Ui.body(this, Tx.s(R.string.d2n_goal)), 4);

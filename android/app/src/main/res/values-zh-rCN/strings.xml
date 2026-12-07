@@ -1411,8 +1411,7 @@
     <string name="nextendo_sign_out">退出登录</string>
     <string name="nextendo_play_online">在 Nextendo 上联机游玩</string>
     <string name="nextendo_play_online_note">Mario Kart World 的联机模式使用 Nextendo Network。关闭：游戏保持离线。 联机需要游戏的 1.9.0 版：Nextendo 不再接受 1.8.0，1.8.0 仍可离线游玩。</string>
-    <string name="d2n_title">在 Nextendo 上联机玩 Mario Kart World</string>
-    <string name="d2n_goal">D2N 只为一款游戏而做：Mario Kart World（1.9.0 版，你自己的副本）。在设置中登录 Nextendo，然后联机比赛。帮助和新闻在 DEN 的 Discord。</string>
+    <string name="d2n_goal">在设置中登录 Nextendo，然后联机比赛。帮助和新闻在 DEN 的 Discord。</string>
     <string name="d2n_discord">DEN 的 Discord</string>
     <string name="d2n_discord_note">帮助、错误和新闻：D2N 的支持只在那里</string>
     <string name="d2n_project">D2N 项目</string>

@@ -1435,8 +1435,7 @@
     <string name="nextendo_sign_out">Wyloguj</string>
     <string name="nextendo_play_online">Graj online w Nextendo</string>
     <string name="nextendo_play_online_note">Tryby online Mario Kart World korzystają z Nextendo Network. Wyłączone: gra pozostaje offline. Gra online wymaga wersji 1.9.0 gry: Nextendo nie przyjmuje już wersji 1.8.0, która nadal działa offline.</string>
-    <string name="d2n_title">Mario Kart World online w Nextendo</string>
-    <string name="d2n_goal">D2N jest stworzony dla jednej gry: Mario Kart World (wersja 1.9.0, twoja własna kopia). Zaloguj się do Nextendo w Ustawieniach, a potem ścigaj się online. Pomoc i nowości są na Discordzie DEN.</string>
+    <string name="d2n_goal">Zaloguj się do Nextendo w Ustawieniach, a potem ścigaj się online. Pomoc i nowości są na Discordzie DEN.</string>
     <string name="d2n_discord">Discord DEN</string>
     <string name="d2n_discord_note">Pomoc, błędy i nowości: wsparcie D2N jest tylko tam</string>
     <string name="d2n_project">Projekt D2N</string>
