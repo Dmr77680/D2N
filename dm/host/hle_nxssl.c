@@ -102,6 +102,27 @@ static int wait_io(cn_t *c, int ret, int ms) {   // blocking mode: wait for the 
     struct pollfd pf = {c->fd, (short)(ret == MBEDTLS_ERR_SSL_WANT_WRITE ? POLLOUT : POLLIN), 0};
     return poll(&pf, 1, ms) > 0;
 }
+// For the first online runs: an HTTP request's first line and a reply's status line, Content-Type and Content-Length (no other header, no body: they carry tokens)
+static void http_note(cn_t *c, const unsigned char *b, size_t n, int out) {
+    static _Atomic int said; if (atomic_load(&said) >= 60 || n < 8) return;
+    if (out ? !(memcmp(b, "GET ", 4) && memcmp(b, "POST ", 5) && memcmp(b, "PUT ", 4) && memcmp(b, "DELETE ", 7) && memcmp(b, "PATCH ", 6)) : !memcmp(b, "HTTP/", 5)) {
+        atomic_fetch_add(&said, 1);
+        char line[200], extra[200] = ""; size_t k = 0;
+        while (k < n && k < sizeof line - 1 && b[k] != '\r' && b[k] != '\n') { line[k] = b[k] >= 32 && b[k] < 127 ? (char)b[k] : '?'; k++; }
+        line[k] = 0;
+        if (!out) {
+            static const char *const hs[] = {"\r\nContent-Type:", "\r\nContent-Length:", "\r\ncontent-type:", "\r\ncontent-length:"};
+            size_t e = 0;
+            for (int h = 0; h < 4; h++) {
+                const unsigned char *p = memmem(b, n, hs[h], strlen(hs[h])); if (!p) continue;
+                p += 2; size_t j = 0; char v[80];
+                while (p + j < b + n && j < sizeof v - 1 && p[j] != '\r') { v[j] = p[j] >= 32 && p[j] < 127 ? (char)p[j] : '?'; j++; }
+                v[j] = 0; e += (size_t)snprintf(extra + e, sizeof extra - e, "; %s", v); if (e >= sizeof extra) break;
+            }
+        }
+        LOG("nextendo: ssl %llu %s %s%s", (unsigned long long)c->id, out ? "request" : "reply", line, extra);
+    }
+}
 static int want(int r) { return r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE || r == MBEDTLS_ERR_SSL_ASYNC_IN_PROGRESS || r == MBEDTLS_ERR_SSL_CRYPTO_IN_PROGRESS || r == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET; }
 
 // ---- Context: a session of the service; its id, nothing else to keep
@@ -198,6 +219,7 @@ long nxs_cn_read(void *self, void *b, unsigned n, int peek) {
     }
     for (int waited = 0;;) {
         int r = mbedtls_ssl_read(&c->ssl, b, n);
+        if (r > 0) http_note(c, b, (size_t)r, 0);
         if (r >= 0) return r;
         if (r == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY || r == MBEDTLS_ERR_NET_CONN_RESET) return 0;
         if (!want(r)) { say_err("read", r); c->last = R_INTERNAL; return -1; }
@@ -209,6 +231,7 @@ long nxs_cn_write(void *self, const void *b, unsigned n) {
     cn_t *c = get(self); if (!c) return -1;
     if (!c->done) { uint32_t r = nxs_cn_handshake(self); if (r) return -1; }
     size_t off = 0;
+    if (n) http_note(c, b, n, 1);
     for (int waited = 0; off < n;) {
         int r = mbedtls_ssl_write(&c->ssl, (const unsigned char *)b + off, n - off);
         if (r > 0) { off += (size_t)r; if (c->io_mode == IO_NONBLOCKING) break; continue; }

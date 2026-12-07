@@ -193,7 +193,12 @@ HLE_FORCE("_ZN2nn3ngc46MaskProfanityWordsInTextForPlatformRegionChinaEPc", "Chin
 
 // ---------- err: error display applet. Only logged, no UI is shown ----------
 HLE_FORCE("_ZN2nn3err9ShowErrorENS0_9ErrorCodeE", "error display applet; the host only logs it", void, h_err_ShowCode, uint64_t code) { DM_APPLET("error"); LOG("game asks to show an error: %04u-%04u", (unsigned)(code & 0xffffffff), (unsigned)(code >> 32)); }
-HLE_FORCE("_ZN2nn3err9ShowErrorERKNS0_18ErrorResultVariantE", "error display applet; the host only logs it", void, h_err_ShowVar, const void *v) { DM_APPLET("error"); (void)v; LOG("game asks to show an error (ErrorResultVariant)"); }
+HLE_FORCE("_ZN2nn3err9ShowErrorERKNS0_18ErrorResultVariantE", "error display applet; the host only logs it", void, h_err_ShowVar, const void *v) { DM_APPLET("error");
+    // nn::err::ErrorResultVariant: a state (1 a Result, 2 an ErrorCode {category, number}) and the value; the code a console shows is 2XXX-YYYY (a Result's module + 2000, its description)
+    uint32_t w[3] = {0, 0, 0}; if (v) memcpy(w, v, sizeof w);
+    if (w[0] == 1) LOG("game asks to show an error (ErrorResultVariant): Result 0x%x, code %04u-%04u", w[1], 2000 + (w[1] & 0x1ff), (w[1] >> 9) & 0x1fff);
+    else if (w[0] == 2) LOG("game asks to show an error (ErrorResultVariant): code %04u-%04u", w[1], w[2]);
+    else LOG("game asks to show an error (ErrorResultVariant): state %u, words %08x %08x", w[0], w[1], w[2]); }
 HLE_FORCE("_ZN2nn3err40ShowUnacceptableAddOnContentVersionErrorEv", "add-on content version mismatch error applet; the host only logs it", void, h_err_AocVer, void) { DM_APPLET("error"); LOG("game asks to show an error: add-on content version mismatch"); }
 HLE_FORCE("_ZN2nn3err39ShowUnacceptableApplicationVersionErrorEv", "game version mismatch error applet; the host only logs it", void, h_err_AppVer, void) { DM_APPLET("error"); LOG("game asks to show an error: game version mismatch"); }
 // Pokémon Legends: Z-A (SDK 19): the application's own error screen (an error code number and two messages in the argument) goes through the error applet as well
