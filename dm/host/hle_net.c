@@ -332,14 +332,35 @@ SSF("_ZN2nn3ssl10Connection4PollEPNS1_9PollEventES3_j", h_ssl_CnPoll, void *self
 HLE_FORCE_BIG("_ZN2nn3ssl10Connection7PendingEv", "ssl service: bytes in hand (hle_nxssl.c when online), else 0", int, h_ssl_CnPending, void *self) { if (nx_on()) return nxs_cn_pending(self); (void)self; return 0; }
 HLE_FORCE_BIG("_ZN2nn3ssl10Connection4ReadEPcj", "ssl service: Nextendo's TLS client when online (hle_nxssl.c), else read returns -1", int, h_ssl_CnRead, void *self, char *b, unsigned n) { if (nx_on()) return (int)nxs_cn_read(self, b, n, 0); (void)self; (void)b; (void)n; return -1; }
 HLE_FORCE_BIG("_ZN2nn3ssl10Connection5WriteEPKcj", "ssl service: Nextendo's TLS client when online (hle_nxssl.c), else write returns -1", int, h_ssl_CnWrite, void *self, const char *b, unsigned n) { if (nx_on()) return (int)nxs_cn_write(self, b, n); (void)self; (void)b; (void)n; return -1; }
-// C interface: all return nnResult
-#define SSC(m, cname) HLE_FORCE_BIG(m, "ssl service (cut): fails", Result, cname, void) { static _Atomic int said; if (nx_on() && !atomic_exchange(&said, 1)) LOG("[RED] nextendo: ssl C interface %s called: not served yet (hle_nxssl.c serves the C++ one)", m); return RES_FAIL; }
-SSC("nnsslConnectionCreate", h_nssl_Create) SSC("nnsslConnectionDestroy", h_nssl_Destroy)
-SSC("nnsslConnectionDoHandshakeWithCertBuffer", h_nssl_Handshake) SSC("nnsslConnectionGetConnectionId", h_nssl_GetId)
-SSC("nnsslConnectionGetNextAlpnProto", h_nssl_GetAlpn) SSC("nnsslConnectionGetVerifyCertError", h_nssl_VerifyErr)
-SSC("nnsslConnectionPeek", h_nssl_Peek) SSC("nnsslConnectionPending", h_nssl_Pending) SSC("nnsslConnectionRead", h_nssl_Read)
-SSC("nnsslConnectionSetHostName", h_nssl_SetHost) SSC("nnsslConnectionSetIoMode", h_nssl_SetIo)
-SSC("nnsslConnectionSetNextAlpnProto", h_nssl_SetAlpn) SSC("nnsslConnectionSetOption", h_nssl_SetOpt)
-SSC("nnsslConnectionSetSessionCacheMode", h_nssl_SetCache) SSC("nnsslConnectionSetSocketDescriptor", h_nssl_SetSock)
-SSC("nnsslConnectionSetVerifyOption", h_nssl_SetVerify) SSC("nnsslConnectionWrite", h_nssl_Write)
-SSC("nnsslContextDestroy", h_nssl_CtxDestroy) SSC("nnsslContextGetContextId", h_nssl_CtxGetId)
+// C interface (nnssl*, Nintendo's libcurl uses it: Mario Kart 8 Deluxe): each is the C++ call with the object first and the Result form of Read / Write / Peek (count through
+// a pointer). Online on Nextendo, hle_nxssl.c serves them as the C++ take-overs above; offline they fail as before. A pointer argument is written only when it points into
+// the guest's memory (dm_guest_as_contains), so a signature read wrong cannot write through a count or a size
+int dm_guest_as_contains(uintptr_t a);
+static int gp(const void *p) { return p && dm_guest_as_contains((uintptr_t)p); }
+#define SSC(m, cname, ...) HLE_FORCE_BIG(m, "ssl service, C interface: Nextendo's TLS client when online (hle_nxssl.c), else fails", Result, cname, __VA_ARGS__)
+SSC("nnsslConnectionCreate", h_nssl_Create, void *c, void *ctx) { return nx_on() ? nxs_cn_create(c, ctx) : RES_FAIL; }
+SSC("nnsslConnectionDestroy", h_nssl_Destroy, void *c) { return nx_on() ? nxs_cn_destroy(c) : RES_FAIL; }
+SSC("nnsslConnectionDoHandshake", h_nssl_Handshake0, void *c) { return nx_on() ? nxs_cn_handshake(c) : RES_FAIL; }
+SSC("nnsslConnectionDoHandshakeWithCertBuffer", h_nssl_Handshake, void *c) { return nx_on() ? nxs_cn_handshake(c) : RES_FAIL; }   // (the certificate outputs are left as they are: nothing is verified)
+SSC("nnsslConnectionGetConnectionId", h_nssl_GetId, void *c, uint64_t *o) { if (!nx_on()) return RES_FAIL; uint64_t id = 0; uint32_t r = nxs_cn_id(c, &id); if (gp(o)) *o = id; return r; }
+SSC("nnsslConnectionGetNextAlpnProto", h_nssl_GetAlpn, void *c, int *state, int *len, char *b, unsigned n) { (void)b; (void)n; if (!nx_on()) return RES_FAIL; if (gp(state)) *state = 0; if (gp(len)) *len = 0; return nxs_cn_ok(c); }   // (0: not negotiated; the server is http/1.1)
+SSC("nnsslConnectionGetVerifyCertError", h_nssl_VerifyErr, void *c, uint32_t *r) { if (!nx_on()) return RES_FAIL; uint32_t e = 0; nxs_cn_verify_error(c, &e); if (gp(r)) *r = e; return RES_OK; }
+SSC("nnsslConnectionPeek", h_nssl_Peek, void *c, char *b, int *o, unsigned n) { if (!nx_on()) return RES_FAIL; long r = nxs_cn_read(c, b, n, 1); if (gp(o)) *o = r < 0 ? 0 : (int)r; uint32_t e = RES_OK; if (r < 0) nxs_cn_last_error(c, &e); return e; }
+SSC("nnsslConnectionRead", h_nssl_Read, void *c, char *b, int *o, unsigned n) { if (!nx_on()) return RES_FAIL; long r = nxs_cn_read(c, b, n, 0); if (gp(o)) *o = r < 0 ? 0 : (int)r; uint32_t e = RES_OK; if (r < 0) nxs_cn_last_error(c, &e); return e; }
+SSC("nnsslConnectionWrite", h_nssl_Write, void *c, const char *b, int *o, unsigned n) { if (!nx_on()) return RES_FAIL; long r = nxs_cn_write(c, b, n); if (gp(o)) *o = r < 0 ? 0 : (int)r; uint32_t e = RES_OK; if (r < 0) nxs_cn_last_error(c, &e); return e; }
+// Pending: the count through a pointer when the second argument is one, else as the return value (both forms are seen in SDKs)
+SSC("nnsslConnectionPending", h_nssl_Pending, void *c, int *o) { if (!nx_on()) return RES_FAIL; int n = nxs_cn_pending(c); if (gp(o)) { *o = n; return RES_OK; } return (Result)n; }
+SSC("nnsslConnectionPoll", h_nssl_Poll, void *c, uint32_t *o, uint32_t *i, unsigned t) { if (!nx_on()) return RES_FAIL; uint32_t in = gp(i) ? *i : 1, out = 0; uint32_t r = nxs_cn_poll(c, &out, &in, t); if (gp(o)) *o = out; return r; }
+SSC("nnsslConnectionSetHostName", h_nssl_SetHost, void *c, const char *h, unsigned n) { return nx_on() && gp(h) ? nxs_cn_set_host(c, h, n) : RES_FAIL; }
+SSC("nnsslConnectionSetIoMode", h_nssl_SetIo, void *c, int m) { return nx_on() ? nxs_cn_set_iomode(c, m) : RES_FAIL; }
+SSC("nnsslConnectionSetNextAlpnProto", h_nssl_SetAlpn, void *c) { return nx_on() ? nxs_cn_ok(c) : RES_FAIL; }   // (the client offers http/1.1, as DEN does for Nextendo)
+SSC("nnsslConnectionSetOption", h_nssl_SetOpt, void *c) { return nx_on() ? nxs_cn_ok(c) : RES_FAIL; }
+SSC("nnsslConnectionSetSessionCacheMode", h_nssl_SetCache, void *c) { return nx_on() ? nxs_cn_ok(c) : RES_FAIL; }
+SSC("nnsslConnectionSetSocketDescriptor", h_nssl_SetSock, void *c, int s) { return nx_on() ? nxs_cn_set_socket(c, s) : RES_FAIL; }
+SSC("nnsslConnectionSetVerifyOption", h_nssl_SetVerify, void *c, int v) { return nx_on() ? nxs_cn_set_verify(c, v) : RES_FAIL; }
+SSC("nnsslConnectionGetSocketDescriptor", h_nssl_GetSock, void *c, int *o) { if (!nx_on()) return RES_FAIL; int s = -1; uint32_t r = nxs_cn_get_socket(c, &s); if (gp(o)) *o = s; return r; }
+SSC("nnsslContextCreate", h_nssl_CtxCreate, void *x) { return nx_on() ? nxs_ctx_create(x) : RES_OK; }   // (offline it succeeds, as the C++ Create: a context needs no network)
+SSC("nnsslContextDestroy", h_nssl_CtxDestroy, void *x) { return nx_on() ? nxs_ctx_destroy(x) : RES_OK; }
+SSC("nnsslContextGetContextId", h_nssl_CtxGetId, void *x, uint64_t *o) { (void)x; if (!nx_on()) return RES_FAIL; if (gp(o)) *o = 1; return RES_OK; }
+SSC("nnsslContextRegisterInternalPki", h_nssl_CtxRegPki, void *x, uint64_t *o) { (void)x; if (!nx_on()) return RES_FAIL; if (gp(o)) *o = 1; return RES_OK; }
+SSC("nnsslContextImportServerPki", h_nssl_CtxImpSrv, void *x, uint64_t *o) { (void)x; if (!nx_on()) { if (gp(o)) *o = 0; return RES_FAIL; } if (gp(o)) *o = 2; return RES_OK; }   // (Nextendo's server is not verified)
