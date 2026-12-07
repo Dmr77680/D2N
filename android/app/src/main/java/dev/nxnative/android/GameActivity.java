@@ -520,6 +520,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private final List<String> unknownNotes = new ArrayList<>();
     private List<String> advNotes = new ArrayList<>();   // the [adv] log lines: every override in effect and where it came from (AdvancedSettings.notes)
     private String shapeNote;   // Aspect ratio › Screen shape: the window it read and the shape passed, for the log
+    private String nextendoNote;   // D2N: Nextendo's state at launch (Nextendo.state), for the log
     private String clockNote;   // D2N: GPU at full speed and the overclock found (GpuClock), for the log
     private int readinessEnv;   // the lines the readiness check ran with (readinessHold), for the log
 
@@ -666,6 +667,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (lang != null) env.add(lang);
         env.addAll(Users.env(this));   // Settings › Users: the users the game's account calls list and its user selector offers (hle_account.c), and the one it starts with
         env.addAll(Nextendo.env(this));   // Banana-Den: online on Nextendo when signed in (hle_nextendo.c reads the session file)
+        nextendoNote = "[nxlaunch] Nextendo: " + Nextendo.state(this);   // D2N, 2026-12-07: why online is on or off, for the log (MK8D's logs had no DM_NEXTENDO and no reason)
         return gpuNote;
     }
     private String readinessLine;
@@ -1024,6 +1026,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (resNote != null) Native.note(resNote);
             if (shapeNote != null) Native.note(shapeNote);
             if (clockNote != null) Native.note(clockNote);
+            if (nextendoNote != null) Native.note(nextendoNote);
             for (String n : advNotes) Native.note(n);
             if (sceneNote != null) Native.note(sceneNote);
             input = Native.hasInput();

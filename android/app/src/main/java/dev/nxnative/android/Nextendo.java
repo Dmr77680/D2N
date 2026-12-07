@@ -70,6 +70,16 @@ final class Nextendo {
         return l;
     }
 
+    /** For the log: online on, or the first reason it is off (no token or account detail) */
+    static String state(Context c) {
+        if (!signedIn(c)) return "off: not signed in (Home > Nextendo > Sign in)";
+        if (!enabled(c)) return "off: the Play online switch is off (Home > Nextendo)";
+        File f = sessionFile(c);
+        if (!f.isFile()) return "off: signed in as " + username(c) + ", but no session was written yet (Home refreshes it; open Home and wait a few seconds)";
+        long age = (System.currentTimeMillis() - f.lastModified()) / 60000;
+        return "on (DM_NEXTENDO=1), signed in as " + username(c) + ", session written " + age + " min ago";
+    }
+
     static void signOut(Context c) {
         String refresh = p(c).getString("refresh", "");
         p(c).edit().remove("refresh").remove("access").remove("access_until").remove("username").remove("friend_code").remove("pid").remove("session_at").apply();
