@@ -72,12 +72,15 @@ final class Friends {
     }
 
     /** Players online in Mario Kart World on Nextendo now (Nextendo's public GET /api/online-counts: {"counts":{title id: players}}), -1 when unknown (blocking) */
-    static int mkwOnline() {
+    static final String MK8D = "0100152000022000";
+    static int mkwOnline() { return online(MKW); }
+    /** Players Nextendo counts in a game now (GET /api/online-counts, keyed by title ID in lower case); -1 when it cannot be read */
+    static int online(String titleId) {
         try {
             JSONObject r = new JSONObject(Nextendo.json("GET", Nextendo.API + "/online-counts", null, null));
             JSONObject counts = r.optJSONObject("counts");
             if (counts == null) return -1;
-            for (java.util.Iterator<String> it = counts.keys(); it.hasNext(); ) { String k = it.next(); if (k.equalsIgnoreCase(MKW)) return counts.optInt(k, -1); }
+            for (java.util.Iterator<String> it = counts.keys(); it.hasNext(); ) { String k = it.next(); if (k.equalsIgnoreCase(titleId)) return counts.optInt(k, -1); }
             return 0;   // no entry: nobody in the game right now
         } catch (Exception e) {
             return -1;

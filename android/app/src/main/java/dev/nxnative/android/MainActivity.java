@@ -630,15 +630,29 @@ public final class MainActivity extends Activity {
     }
 
     private TextView onlineLine;
+    private static Boolean hasMk8d;
+    /** Whether this APK carries Mario Kart 8 Deluxe's host (lib/arm64-v8a/libnxhost_0100152000022000.so, stored in the APK, not extracted) */
+    private boolean carriesMk8d() {
+        if (hasMk8d == null) {
+            boolean has = false;
+            try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(getApplicationInfo().sourceDir)) {
+                has = z.getEntry("lib/arm64-v8a/libnxhost_" + Friends.MK8D + ".so") != null;
+            } catch (java.io.IOException e) { /* not known: no line */ }
+            hasMk8d = has;
+        }
+        return hasMk8d;
+    }
     private final android.os.Handler onlineUi = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable onlinePoll = new Runnable() {
         @Override public void run() {
             new Thread(() -> {
                 int n = Friends.mkwOnline();
+                int m = carriesMk8d() ? Friends.online(Friends.MK8D) : -1;   // only in an APK that has Mario Kart 8 Deluxe's host (the test builds)
                 runOnUiThread(() -> {
                     if (onlineLine == null) return;
-                    onlineLine.setVisibility(n < 0 ? View.GONE : View.VISIBLE);
-                    if (n >= 0) onlineLine.setText(Tx.s(R.string.d2n_players_online, n));
+                    String t = (n >= 0 ? Tx.s(R.string.d2n_players_online, n) : "") + (n >= 0 && m >= 0 ? "\n" : "") + (m >= 0 ? Tx.s(R.string.d2n_players_online_mk8d, m) : "");
+                    onlineLine.setVisibility(t.isEmpty() ? View.GONE : View.VISIBLE);
+                    if (!t.isEmpty()) onlineLine.setText(t);
                 });
             }, "d2n-online").start();
             onlineUi.postDelayed(this, 30000);
