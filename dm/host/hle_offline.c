@@ -86,7 +86,7 @@ HLE_FORCE("_ZN2nn6socket8FinalizeEv", "pairs with Initialize (cut)", Result, h_s
 HLE_FORCE_BIG("_ZN2nn6socket12GetLastErrnoEv", "offline: ENETDOWN", int, h_sk_Errno, void) { if (nx_on()) return dm_sk_geterr(); return dm_coop_node() ? dm_sk_geterr() : SK_ENETDOWN; }
 HLE_FORCE_BIG("_ZN2nn6socket6SocketEiii", "offline (cut): -1", int, h_sk_Socket3i, int a, int b, int c) { if (nx_on()) return nx_socket(a, b, c); coop_node *cn = dm_coop_node(); if (cn) return dm_coop_ret(coop_vnet_socket(cn, a, b, c)); NET_TRACE("socket::Socket(%d, %d, %d) -> fail", a, b, c); return sk_plain_fail(); }
 HLE_FORCE_BIG("_ZN2nn6socket8ShutdownEii", "offline (cut)", int, h_sk_Shutdown, int s, int h) { if (nx_on()) return nx_shutdown(s, h); (void)h; if (dm_coop_vfd(s)) return 0; return sk_plain_fail(); }
-HLE_FORCE_BIG("_ZN2nn6socket4BindEiPK8sockaddrj", "offline (cut)", int, h_sk_Bind, int s, const void *a, unsigned n) { if (nx_on()) return nx_bind(s, a, n); if (dm_coop_vfd(s)) return dm_coop_ret(coop_vnet_bind(dm_coop_node(), s, a, n)); return sk_plain_fail(); }
+HLE_FORCE_BIG("_ZN2nn6socket4BindEiPK8sockaddrj", "offline (cut)", int, h_sk_BindSa, int s, const void *a, unsigned n) { if (nx_on()) return nx_bind(s, a, n); if (dm_coop_vfd(s)) return dm_coop_ret(coop_vnet_bind(dm_coop_node(), s, a, n)); return sk_plain_fail(); }
 int dm_sk_poll(void *fds, uint64_t n, int ms);   // hle_net.c: nothing to wait on → the timeout passes, 0; else -1
 int dm_sk_select(int nfds, const uint64_t *r, const uint64_t *w, const uint64_t *e, const int64_t *tv);
 HLE_FORCE("_ZN2nn6socket4PollEP6pollfdmi", "offline: waits out the timeout when there is nothing to wait on, else fails", int, h_sk_Poll, void *p, uint64_t n, int t) { return dm_sk_poll(p, n, t); }
