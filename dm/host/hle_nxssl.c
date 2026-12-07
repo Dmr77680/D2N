@@ -41,6 +41,7 @@ typedef struct {
     char host[256];
     mbedtls_ssl_context ssl;
     int ssl_up;
+    unsigned char rbuf[16384]; size_t rlen;   // decrypted bytes a Peek took and a Read has not yet (mbedTLS has no peek)
 } cn_t;
 
 static cn_t g_cn[CN_MAX];
@@ -122,6 +123,9 @@ static void http_note(cn_t *c, const unsigned char *b, size_t n, int out) {
         }
         LOG("nextendo: ssl %llu %s %s%s", (unsigned long long)c->id, out ? "request" : "reply", line, extra);
     }
+}
+static void trace(cn_t *c, const char *what, long r) {   // the first online runs: each I/O call and what it gave (the game's HTTP / WebSocket client is not known yet)
+    static _Atomic int said; if (atomic_fetch_add(&said, 1) < 120) LOG("nextendo: ssl %llu %s -> %ld%s", (unsigned long long)c->id, what, r, r < 0 && c->last == R_WOULDBLOCK ? " (would block)" : r < 0 && c->last == R_TIMEOUT ? " (timeout)" : "");
 }
 static int want(int r) { return r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE || r == MBEDTLS_ERR_SSL_ASYNC_IN_PROGRESS || r == MBEDTLS_ERR_SSL_CRYPTO_IN_PROGRESS || r == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET; }
 
@@ -207,25 +211,30 @@ uint32_t nxs_cn_handshake(void *self) {
         LOG("nextendo: ssl connection %llu to %s: %s, %s%s%s", (unsigned long long)c->id, c->host[0] ? c->host : "(no name)", mbedtls_ssl_get_version(&c->ssl), mbedtls_ssl_get_ciphersuite(&c->ssl), al ? ", ALPN " : "", al ? al : ""); }
     return RES_OK;
 }
-// Read / Write: the count, 0 at the end of the stream, or -1 with GetLastError's result (would block in non-blocking mode)
-long nxs_cn_read(void *self, void *b, unsigned n, int peek) {
-    cn_t *c = get(self); if (!c) return -1;
-    if (!c->done) { uint32_t r = nxs_cn_handshake(self); if (r) return -1; }
-    if (peek) {   // what is in hand without taking it: mbedTLS has no peek, so only the decrypted record already buffered counts
-        size_t have = mbedtls_ssl_get_bytes_avail(&c->ssl);
-        if (!have) { int r = mbedtls_ssl_read(&c->ssl, NULL, 0); (void)r; have = mbedtls_ssl_get_bytes_avail(&c->ssl); }
-        if (!have) { c->last = R_WOULDBLOCK; return -1; }
-        (void)b; return 0;   // (the caller then reads; a game that peeks for content gets it on its Read)
-    }
+// Read / Write: the count, 0 at the end of the stream, or -1 with GetLastError's result (would block in non-blocking mode). Peek leaves what it returns for the next Read
+static long fill(cn_t *c, int nonblock) {   // decrypted bytes into rbuf when it is empty: the count, 0 at the end, -1 with c->last
+    if (c->rlen) return (long)c->rlen;
     for (int waited = 0;;) {
-        int r = mbedtls_ssl_read(&c->ssl, b, n);
-        if (r > 0) http_note(c, b, (size_t)r, 0);
-        if (r >= 0) return r;
-        if (r == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY || r == MBEDTLS_ERR_NET_CONN_RESET) return 0;
+        int r = mbedtls_ssl_read(&c->ssl, c->rbuf, sizeof c->rbuf);
+        if (r > 0) { http_note(c, c->rbuf, (size_t)r, 0); c->rlen = (size_t)r; return r; }
+        if (r == 0 || r == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY || r == MBEDTLS_ERR_NET_CONN_RESET) return 0;
         if (!want(r)) { say_err("read", r); c->last = R_INTERNAL; return -1; }
-        if (c->io_mode == IO_NONBLOCKING) { c->last = R_WOULDBLOCK; return -1; }
+        if (nonblock) { c->last = R_WOULDBLOCK; return -1; }
         if (!wait_io(c, r, 100) && (waited += 100) >= 60000) { c->last = R_TIMEOUT; return -1; }
     }
+}
+long nxs_cn_read(void *self, void *b, unsigned n, int peek) {
+    cn_t *c = get(self); if (!c) return -1;
+    if (!c->done) { uint32_t r = nxs_cn_handshake(self); if (r) { trace(c, peek ? "peek (handshake)" : "read (handshake)", -1); return -1; } }
+    long got = fill(c, c->io_mode == IO_NONBLOCKING);
+    if (got > 0) {
+        size_t k = (size_t)got < n ? (size_t)got : n;
+        memcpy(b, c->rbuf, k);
+        if (!peek) { c->rlen -= k; memmove(c->rbuf, c->rbuf + k, c->rlen); }
+        got = (long)k;
+    }
+    trace(c, peek ? "peek" : "read", got);
+    return got;
 }
 long nxs_cn_write(void *self, const void *b, unsigned n) {
     cn_t *c = get(self); if (!c) return -1;
@@ -239,20 +248,32 @@ long nxs_cn_write(void *self, const void *b, unsigned n) {
         if (c->io_mode == IO_NONBLOCKING) { if (off) break; c->last = R_WOULDBLOCK; return -1; }
         if (!wait_io(c, r, 100) && (waited += 100) >= 60000) { c->last = R_TIMEOUT; return off ? (long)off : -1; }
     }
+    trace(c, "write", (long)off);
     return (long)off;
 }
-int nxs_cn_pending(void *self) { cn_t *c = get(self); return c && c->ssl_up ? (int)mbedtls_ssl_get_bytes_avail(&c->ssl) : 0; }
-// Poll: in / out events as the service's (1 read, 2 write, 4 error), the timeout in ms; 0 or a result
+int nxs_cn_pending(void *self) { cn_t *c = get(self); int n = c && c->ssl_up ? (int)(c->rlen + mbedtls_ssl_get_bytes_avail(&c->ssl)) : 0; if (c) trace(c, "pending", n); return n; }
+// Poll: in / out events as the service's (1 read, 2 write, 4 error), waiting up to the timeout in ms (in slices: a thread in a host hook stays responsive); 0 or a result
 uint32_t nxs_cn_poll(void *self, uint32_t *out, const uint32_t *in, unsigned ms) {
     cn_t *c = get(self); if (!c || c->fd < 0) return R_NOSOCKET;
     uint32_t want_ev = in ? *in : 1, got = 0;
-    if ((want_ev & 1) && c->ssl_up && mbedtls_ssl_get_bytes_avail(&c->ssl)) got |= 1;
-    if (!got) {
-        struct pollfd pf = {c->fd, (short)(((want_ev & 1) ? POLLIN : 0) | ((want_ev & 2) ? POLLOUT : 0)), 0};
-        int r = poll(&pf, 1, (int)(ms > 100 ? 100 : ms));
-        if (r > 0) { if (pf.revents & POLLIN) got |= 1; if (pf.revents & POLLOUT) got |= 2; if (pf.revents & (POLLERR | POLLHUP)) got |= 4; }
+    for (unsigned waited = 0;;) {
+        if ((want_ev & 1) && c->ssl_up && (c->rlen || mbedtls_ssl_get_bytes_avail(&c->ssl))) got |= 1;
+        if (!got) {
+            unsigned slice = ms - waited < 100 ? ms - waited : 100;
+            struct pollfd pf = {c->fd, (short)(((want_ev & 1) ? POLLIN : 0) | ((want_ev & 2) ? POLLOUT : 0)), 0};
+            int r = poll(&pf, 1, (int)slice);
+            if (r > 0) {
+                if (pf.revents & POLLOUT) got |= 2;
+                if (pf.revents & (POLLERR | POLLHUP)) got |= 4;
+                if ((pf.revents & POLLIN) && c->done) { long f = fill(c, 1); if (f != 0 || c->last != R_WOULDBLOCK) got |= 1; }   // a whole record, or the end / an error to report
+                else if (pf.revents & POLLIN) got |= 1;
+            }
+            waited += slice;
+        }
+        if (got || waited >= ms) break;
     }
     if (out) *out = got & (want_ev | 4);
+    trace(c, "poll", (long)got);
     return got ? RES_OK : R_TIMEOUT;
 }
 uint32_t nxs_cn_last_error(void *self, uint32_t *out) { cn_t *c = get(self); if (out) *out = c ? c->last : R_INTERNAL; return RES_OK; }
