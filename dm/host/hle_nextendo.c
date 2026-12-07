@@ -102,6 +102,7 @@ static void session_read(void) {
             int dots = 0; for (const char *c = s.nnex; *c; c++) dots += *c == '.';
             if (s.nnex[0] && printable(s.nnex, 0)) LOG("nextendo: NEX login token (GET /api/nex-token, as DEN) %u bytes, %d dots, %s the session's", (unsigned)strlen(s.nnex), dots, strcmp(s.nnex, s.token) ? "not" : "the same as");
             else LOG("[RED] nextendo: no NEX login token from GET /api/nex-token in the session file: the id token carries the session's (open the launcher again)");
+            LOG("nextendo: network service account id = the account's pid, as DEN (the session also has an NPLN account id: %s)", s.account ? "yes, not used" : "no");
         }
     } else if (f) {
         LOG("[RED] nextendo: the session file is incomplete (token, pid or server missing): sign in to Nextendo again in the launcher");
@@ -117,7 +118,10 @@ void nx_reload(void) { ensure(); session_read(); }
 uint64_t nx_account_id(void) {
     ensure();
     pthread_mutex_lock(&g_mu);
-    uint64_t a = g_s.account ? g_s.account : g_s.pid ? (0x4e58ull << 48 | (g_s.pid & 0xffffffffffffull)) : 0;   // "NX" over the pid (mkwmp's stand-in): one id per pid, never 0
+    // A Switch 1 title's NEX login presents the account's pid itself, as DEN does (den2 acc.cpp GetEffectiveAccountId: "the linked account's Network ID"):
+    // Mario Kart 8 Deluxe got the NPLN account id here and Nextendo answered its login with 2306-0803 (D2N, 2026-12-07). Mario Kart World keeps the NPLN id
+    uint64_t a = DM_GAME_PROGRAM_ID >> 56 == 0x01 ? g_s.pid
+               : g_s.account ? g_s.account : g_s.pid ? (0x4e58ull << 48 | (g_s.pid & 0xffffffffffffull)) : 0;   // "NX" over the pid (mkwmp's stand-in): one id per pid, never 0
     pthread_mutex_unlock(&g_mu);
     return a;
 }
