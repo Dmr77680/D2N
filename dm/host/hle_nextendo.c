@@ -36,7 +36,7 @@ int nx_on(void) {
 typedef struct {
     char token[2048], nnex[2048];
     uint64_t expires, pid, account;
-    char username[64], server[128], nat[128], ca[512];
+    char username[64], server[128], nat[128], ca[512], country[4];
 } nx_session;
 static nx_session g_s;
 static int g_have;
@@ -75,6 +75,7 @@ static void session_read(void) {
             *eq = 0; const char *k = line, *v = eq + 1;
             if (!strcmp(k, "token")) copy_field(s.token, sizeof s.token, v);
             else if (!strcmp(k, "nnex")) copy_field(s.nnex, sizeof s.nnex, v);
+            else if (!strcmp(k, "country")) copy_field(s.country, sizeof s.country, v);
             else if (!strcmp(k, "expires")) s.expires = strtoull(v, NULL, 10);
             else if (!strcmp(k, "pid")) s.pid = strtoull(v, NULL, 10);
             else if (!strcmp(k, "account")) s.account = hex64(v);
@@ -124,6 +125,16 @@ uint64_t nx_account_id(void) {
                : g_s.account ? g_s.account : g_s.pid ? (0x4e58ull << 48 | (g_s.pid & 0xffffffffffffull)) : 0;   // "NX" over the pid (mkwmp's stand-in): one id per pid, never 0
     pthread_mutex_unlock(&g_mu);
     return a;
+}
+// The Nextendo account's country, two upper-case letters (GET /api/me, as DEN), "" when it has none: Mario Kart 8 Deluxe shows it as the player's flag
+const char *nx_country(void) {
+    static char c[4];
+    if (!nx_on() || !nx_have_session()) return "";
+    pthread_mutex_lock(&g_mu);
+    if (g_s.country[0] >= 'A' && g_s.country[0] <= 'Z' && g_s.country[1] >= 'A' && g_s.country[1] <= 'Z' && !g_s.country[2]) { c[0] = g_s.country[0]; c[1] = g_s.country[1]; c[2] = 0; }
+    else c[0] = 0;
+    pthread_mutex_unlock(&g_mu);
+    return c;
 }
 const char *nx_username(void) { ensure(); return g_s.username; }
 

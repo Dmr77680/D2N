@@ -25,6 +25,7 @@ void nx_reload(void);                    // read DM_NX_SESSION again (each token
 // ---- account / nifm / ssl ----
 uint64_t nx_account_id(void);            // never 0 while a session is in hand
 const char *nx_username(void);           // "" without a session
+const char *nx_country(void);            // the account's country ("FR"), "" without one
 size_t nx_token(char *out, size_t cap);  // the id token (JWT); 0 without a session or when it does not fit
 int nx_local_ip(uint8_t ip[4]);          // the phone's address on the default route; 1 when known
 const uint8_t *nx_ca(size_t *len);       // Nextendo's CA in DER; NULL without one

@@ -154,9 +154,22 @@ HLE_FORCE_BIG("_ZN2nn7account37LoadNetworkServiceAccountIdTokenCacheEPmPcmRKNS0_
     (void)buf; (void)sz; (void)h; if (n) *n = 0; return RES_FAIL;
 }
 HLE_FORCE("_ZN2nn7account40ShowLicenseRequirementsForNetworkServiceERKNS0_10UserHandleE", "online membership notice applet, out of scope; cut", Result, h_acc_ShowLic, const UserHandle *h) { (void)h; return RES_FAIL; }
-// The Nintendo Account's cached profile (birthday, country): no Nintendo Account is linked on the host, so loading fails and the game skips its getters (Big Brain Academy: Brain vs. Brain, main+0xab8bc)
-HLE_FORCE("_ZN2nn7account29LoadCachedNintendoAccountInfoEPNS0_25CachedNintendoAccountInfoERKNS0_10UserHandleEPvm", "cached Nintendo Account info: none linked, fails", Result, h_acc_LoadNaInfo,
-          void *info, const UserHandle *h, void *buf, uint64_t sz) { (void)info; (void)h; (void)buf; (void)sz; return RES_FAIL; }
+// The Nintendo Account's cached profile (birthday, country). Offline no Nintendo Account is linked, so loading fails and the game skips its getters (Big Brain Academy:
+// Brain vs. Brain, main+0xab8bc). On Nextendo, for a Switch 1 title, the profile is the account's as DEN gives it (acc.cpp GetNintendoAccountUserResourceCacheForApplication,
+// whose output buffer this is): NasUserBaseForApplication, 0x68 bytes, the birthday as a string at +0 and the country's two letters at +0x20. Mario Kart 8 Deluxe sends the
+// country online as the player's flag; without it the player raced with none. The country is the Nextendo account's (session line country=, GET /api/me)
+HLE_FORCE_BIG("_ZN2nn7account29LoadCachedNintendoAccountInfoEPNS0_25CachedNintendoAccountInfoERKNS0_10UserHandleEPvm", "cached Nintendo Account info: the Nextendo account's country, else none linked", Result, h_acc_LoadNaInfo,
+          void *info, const UserHandle *h, void *buf, uint64_t sz) {
+    (void)h;
+    if (!(DM_GAME_PROGRAM_ID >> 56 == 0x01) || !nx_on() || !nx_have_session() || !info) return RES_FAIL;
+    const char *country = nx_country();
+    uint8_t *b = info; memset(b, 0, 0x68);
+    memcpy(b, "2000-01-01", 11);
+    if (country[0]) { b[0x20] = (uint8_t)country[0]; b[0x21] = (uint8_t)country[1]; }
+    if (buf && sz) memset(buf, 0, (size_t)sz);
+    static int logged; if (!logged++) LOG("nextendo: cached account info for the flag: country %s (the Nextendo account's, as DEN)", country[0] ? country : "none set on the account");
+    return RES_OK;
+}
 
 // AsyncContext / NintendoAccountAuthorizationRequestContext: no request is sent, the completion event fires immediately, and the result is always failure.
 // AsyncContext is built by the SDK's own constructor, which is not taken over: it writes the class's vtable and nulls the IPC object pointer at +0x18, and sends

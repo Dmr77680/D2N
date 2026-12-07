@@ -183,7 +183,7 @@ final class Nextendo {
         Context app = c.getApplicationContext();
         if (!signedIn(app) || !enabled(app)) return;
         long now = System.currentTimeMillis(), at = p(app).getLong("session_at", 0);
-        if (sessionFile(app).isFile() && now - at < 60 * 60 * 1000L && p(app).getInt("session_v", 1) >= 2) return;   // the nx2 lasts a day: an hour-old session still has most of it (v2: with the NEX login token)
+        if (sessionFile(app).isFile() && now - at < 60 * 60 * 1000L && p(app).getInt("session_v", 1) >= 3) return;   // the nx2 lasts a day: an hour-old session still has most of it (v2: with the NEX login token; v3: with the country)
         synchronized (Nextendo.class) { if (now - lastRefresh < 15000) return; lastRefresh = now; }
         new Thread(() -> { String why = fetchSession(app); if (why != null) Log.w(TAG, "session: " + why); }, "nextendo-session").start();
     }
@@ -213,8 +213,10 @@ final class Nextendo {
             sb.append("username=").append(name.replaceAll("[\\r\\n]", " ")).append('\n').append("server=").append(server).append('\n');
             if (!nat.isEmpty()) sb.append("nat=").append(nat).append('\n');
             if (caFile.isFile()) sb.append("ca=").append(caFile.getAbsolutePath()).append('\n');
+            String country = accountCountry(access);   // the player's flag in Mario Kart 8 Deluxe (hle_account.c LoadCachedNintendoAccountInfo)
+            if (!country.isEmpty()) sb.append("country=").append(country).append('\n');
             write(sessionFile(c), sb.toString());
-            p(c).edit().putLong("session_at", System.currentTimeMillis()).putInt("session_v", 2).putString("username", name).putString("friend_code", t.optString("friend_code", friendCode(c))).apply();
+            p(c).edit().putLong("session_at", System.currentTimeMillis()).putInt("session_v", 3).putString("username", name).putString("friend_code", t.optString("friend_code", friendCode(c))).apply();
             return null;
         } catch (HttpError e) {
             if (e.code == 403) return "the Nextendo link lacks a permission: sign in again";
@@ -239,6 +241,24 @@ final class Nextendo {
             if (d != null) for (String k : new String[] {"nex_token", "nx2", "nnex", "token"}) { String v = d.optString(k, ""); if (!v.isEmpty()) return v; }
         } catch (Exception e) {
             Log.w(TAG, "nnex: GET /nex-token: " + (e instanceof HttpError ? e.getMessage() : e.getClass().getSimpleName()));
+        }
+        return "";
+    }
+
+    /** The account's country, two upper-case letters, as DEN reads it (nextendo_api.cpp GetAccountCountry: GET /api/me, then /api/profile; the field country in
+     *  account, user, profile or the answer itself); "" when none is set or the call fails. Never signs the player out */
+    static String accountCountry(String access) {
+        for (String path : new String[] {"/me", "/profile"}) {
+            try {
+                JSONObject j = new JSONObject(get(API + path, access));
+                for (String key : new String[] {"account", "user", "profile", ""}) {
+                    JSONObject src = key.isEmpty() ? j : j.optJSONObject(key);
+                    String v = src == null ? "" : src.optString("country", "");
+                    if (v.matches("[A-Za-z]{2}")) return v.toUpperCase(java.util.Locale.ROOT);
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "country: GET " + path + ": " + (e instanceof HttpError ? e.getMessage() : e.getClass().getSimpleName()));
+            }
         }
         return "";
     }
