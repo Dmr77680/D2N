@@ -2121,6 +2121,7 @@ public final class MainActivity extends Activity {
         super.onActivityResult(request, result, data);
         if (Ondevice.activityResult(this, request, result, data)) return;
         if (Covers.activityResult(this, request, result, data)) return;
+        if (MiiFirmware.activityResult(this, request, result, data)) return;   // the optional Mii heads import's two pickers
         if (request == ReadinessActivity.REQUEST) { if (result == ReadinessActivity.FIX_DRIVER) GpuDriver.dialog(this, PICK_DRIVER); return; }   // its "Pick a GPU driver"
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         if (request == PICK_BG) {
@@ -2540,6 +2541,11 @@ public final class MainActivity extends Activity {
     }
 
     private void start(Game g) {
+        if (MiiFirmware.prompt(this, g.titleId, () -> startNow(g))) return;   // a game that draws Mii heads, started without the files: the import is offered first
+        startNow(g);
+    }
+
+    private void startNow(Game g) {
         Ondevice.playTakesLead(this);   // a running shader check stops and waits at the front of the line; the game does not wait for it
         Game.touch(this, g);   // the entry played last is the one kept if the list ever holds this game twice
         Intent intent = new Intent(this, GameActivity.class).putExtra("title_id", g.titleId).putExtra("name", g.name).putExtra("game", g.gameDir).putExtra("pack", g.packDir);
@@ -2547,6 +2553,9 @@ public final class MainActivity extends Activity {
         GameReturn.remember(this, g.titleId, g.name, g.gameDir, g.packDir);   // the app's icon goes back to this game while it runs
         startActivity(intent);
     }
+
+    /** After the Mii heads import: the Advanced page shows the new state */
+    void miiChanged() { if (advancedOpen) openAdvanced(advancedTitleId, advancedName); }
 
     /** The overlay's master switch and its items (Overlay.rows); the main screen's switch follows the master switch */
     private void overlayItems() {

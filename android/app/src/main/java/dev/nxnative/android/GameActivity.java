@@ -933,8 +933,10 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             } catch (IOException e) { unknownNotes.add("[nxlaunch] the button-icon font is not placed (" + e.getMessage() + "): button icons in game text draw as '?'"); }
             // Mii heads: the MiiModel system data is firmware content the app does not carry. The player can put the files of his own console in <external files>/miimodel
             // (created here so it is easy to find); the host mounts them when all six it reads are there (hle_fs.c sysdata_real_mii), else its blank stand-in. A DM_MII_MODEL line of the player's comes later and wins
+            // The files the optional import read from the player's firmware (MiiFirmware) come first
             File miiDir = new File(getExternalFilesDir(null), "miimodel");
-            if (miiDir.isDirectory() || miiDir.mkdirs()) env.add("DM_MII_MODEL=" + miiDir.getPath());
+            if (MiiFirmware.present(this)) env.add("DM_MII_MODEL=" + MiiFirmware.dir(this).getPath());
+            else if (miiDir.isDirectory() || miiDir.mkdirs()) env.add("DM_MII_MODEL=" + miiDir.getPath());
             String gpuNote = settingsEnv(id, env);
             cheatsEnv(id, pack, packDir, env);
             // The 3D scene (Game settings › Resolution, ResPresets; Advanced › 3D scene, SceneRes): the chosen RomFS overlay in the pack, made by the pack step from the player's files,

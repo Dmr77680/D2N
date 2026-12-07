@@ -41,6 +41,10 @@ final class AdvancedPage {
         content.addView(Ui.header(a, Ui.back(a, v -> back.run()), "Advanced", name, reset));
         Ui.add(content, Ui.small(a, titleId == null ? "Every switch starts at Auto: nothing is written and the app decides. A change applies at the next start; a line in env.txt or Extra environment wins."
                 : "For " + name + " only; these win over Settings > Advanced. Auto writes nothing. A change applies at the next start."), 6);
+        if (titleId == null || MiiFirmware.wants(titleId)) {   // the optional Mii heads import (MiiFirmware): the player's own keys and firmware, read once
+            TextView mii = pill(a, Tx.s(MiiFirmware.present(a) ? R.string.mii_settings_have : R.string.mii_settings_add), v -> MiiFirmware.start(a));
+            Ui.add(content, mii, 6);
+        }
         EditText q = new EditText(a);
         q.setHint("Search a name, a symptom or DM_...");
         q.setTextSize(15);
