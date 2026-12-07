@@ -2286,6 +2286,10 @@ static void linger_prune_locked(void) {
 static int linger_keep(vka_img *im, const tex_t *t) {   // the texture object's reference, kept: 1
     static int on = -1; if (on < 0) on = VKA_ENV("DM_VK_TEX_LINGER", 1);
     if (!on || !im || !t->mem || !im->gpu_owned || im->refs != 1 || im->linger) return 0;
+    // D2N, 2026-12-07: only the HDR scene (B10G11R11) by default. Every GPU-drawn image lingering (Peanuts' rule, DM_VK_TEX_LINGER=2) ended the black frames on the
+    // Retroid Pocket 5 but covered the course with blue blocks and the karts with garbage: Peanuts also syncs the game's uncompressed aliases of its block-compressed
+    // textures (its BC alias sync, 007c9d27 and after), which D2N does not have, so here a lingering alias brought back stale texels. The scene image is the one fault
+    if (on == 1 && im->f.vk != VK_FORMAT_B10G11R11_UFLOAT_PACK32) return 0;
     linger_prune_locked();
     if (g_nlinger == LINGER_MAX) { int o = 0; for (int i = 1; i < g_nlinger; i++) if (g_linger[i]->linger < g_linger[o]->linger) o = i; linger_drop_at(o); }
     uint64_t vka_frame(void); im->linger = vka_frame() + 1;   // (+1: never 0)
