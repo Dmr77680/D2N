@@ -49,6 +49,10 @@ static void nex_stations(const unsigned char *b, size_t n, const char *dir, nex_
                 char ip[48]; size_t l = (size_t)(b + f - (eq + 1)); if (l >= sizeof ip) l = sizeof ip - 1; memcpy(ip, eq + 1, l); ip[l] = 0;
                 int p = nex_private(ip);
                 o += (size_t)snprintf(out + o, sizeof out - o, " address=%s", p == 2 ? "0.0.0.0" : p == 1 ? "<private>" : p == 0 ? "<public>" : "<name>");
+            } else if (eq && (size_t)(eq - (b + k)) == 2 && !memcmp(b + k, "Pa", 2)) {   // the private address the server saw: only its kind
+                char ip[48]; size_t l = (size_t)(b + f - (eq + 1)); if (l >= sizeof ip) l = sizeof ip - 1; memcpy(ip, eq + 1, l); ip[l] = 0;
+                int p = nex_private(ip);
+                o += (size_t)snprintf(out + o, sizeof out - o, " Pa=%s", p == 2 ? "0.0.0.0" : p == 1 ? "<private>" : p == 0 ? "<public>" : "<name>");
             } else if (eq && !((size_t)(eq - (b + k)) == 3 && !memcmp(b + k, "PID", 3)) && !((size_t)(eq - (b + k)) == 3 && !memcmp(b + k, "CID", 3)) && !((size_t)(eq - (b + k)) == 5 && !memcmp(b + k, "RVCID", 5))) {
                 o += (size_t)snprintf(out + o, sizeof out - o, " %.*s", (int)(f - k), (const char *)b + k);
             }

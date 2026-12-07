@@ -342,7 +342,9 @@ const uint8_t *nx_ca(size_t *len) {
 // ---------------------------------------------------------------- descriptors
 enum { K_FREE, K_SOCK, K_EFD };
 typedef struct { int level, opt; unsigned len; uint8_t v[16]; } nx_opt;
-typedef struct { int kind, host, type, guest_nonblock, efd_nonblock, fl; nx_opt opts[12]; uint64_t sent, rcvd; uint8_t peer[4]; uint16_t peer_port; int eof_said; } nx_fd;
+typedef struct { uint8_t ip[4]; uint16_t port; uint32_t out, in; } nx_peer;   // a UDP socket's traffic by address, for its close line
+typedef struct { int kind, host, type, guest_nonblock, efd_nonblock, fl; nx_opt opts[12]; uint64_t sent, rcvd; uint8_t peer[4]; uint16_t peer_port; int eof_said;
+                 nx_peer pe[10]; int npe; uint32_t pe_more; } nx_fd;
 static nx_fd g_fd[NX_FD_MAX];
 static pthread_mutex_t g_fd_mu = PTHREAD_MUTEX_INITIALIZER;
 
@@ -359,6 +361,21 @@ static int fail(int e) {
     return -1;
 }
 static int slot_of(int fd) { int i = fd - NX_FD_BASE; return i >= 0 && i < NX_FD_MAX && g_fd[i].kind != K_FREE ? i : -1; }
+static void udp_note(int i, const void *ip4, uint16_t port_be, int out) {   // one datagram of a UDP socket, by its other end
+    if (i < 0 || g_fd[i].type != SOCK_DGRAM) return;
+    uint16_t port = ntohs(port_be); nx_fd *f = &g_fd[i]; int k = 0;
+    while (k < f->npe && (memcmp(f->pe[k].ip, ip4, 4) || f->pe[k].port != port)) k++;
+    if (k == f->npe) { if (f->npe == 10) { f->pe_more++; return; } memcpy(f->pe[k].ip, ip4, 4); f->pe[k].port = port; f->npe++; }
+    if (out) f->pe[k].out++; else f->pe[k].in++;
+}
+// The UDP ports the game closed, kept a few seconds (as DEN's "port keeper", bsd.cpp DEN_PORTKEEPER): Pia runs its NAT check on a socket, closes it and binds the same
+// port again for the game; a new socket on the phone can get another mapping from the router than the one the NAT check measured and told the server about
+enum { PARK_MAX = 8, PARK_MS = 5000 };
+static struct { int host; uint16_t port; uint64_t at; } g_park[PARK_MAX];
+static int g_npark;
+static void park_purge(uint64_t now) {   // under g_fd_mu
+    for (int k = 0; k < g_npark;) if (now - g_park[k].at > PARK_MS) { close(g_park[k].host); g_park[k] = g_park[--g_npark]; } else k++;
+}
 int nx_is_fd(int fd) { return slot_of(fd) >= 0; }
 int nx_host_fd(int fd) { pthread_mutex_lock(&g_fd_mu); int i = slot_of(fd), h = i >= 0 && g_fd[i].kind == K_SOCK ? g_fd[i].host : -1; pthread_mutex_unlock(&g_fd_mu); return h; }   // the phone's socket under a guest descriptor, -1 (hle_nxssl.c)
 static int fd_new(int kind, int host, int type) {
@@ -426,6 +443,20 @@ int nx_bind(int s, const void *sa, unsigned n) {
     if (r <= 0) return fail(r < 0 ? EAFNOSUPPORT : EINVAL);
     static _Atomic int said;
     if (atomic_fetch_add(&said, 1) < 100) { const uint8_t *ip = (const uint8_t *)&a.sin_addr; LOG("nextendo: bind %s %u.%u.%u.%u:%u", g_fd[s - NX_FD_BASE].type == SOCK_DGRAM ? "UDP" : "TCP", ip[0], ip[1], ip[2], ip[3], ntohs(a.sin_port)); }
+    if (a.sin_port && g_fd[s - NX_FD_BASE].type == SOCK_DGRAM) {   // the port of a socket the game just closed: that socket again, with the router's mapping it had
+        pthread_mutex_lock(&g_fd_mu);
+        park_purge(ms_now());
+        int got = -1;
+        for (int k = 0; k < g_npark; k++) if (g_park[k].port == ntohs(a.sin_port)) { got = g_park[k].host; g_park[k] = g_park[--g_npark]; break; }
+        if (got >= 0) { g_fd[s - NX_FD_BASE].host = got; }
+        pthread_mutex_unlock(&g_fd_mu);
+        if (got >= 0) {
+            close(h);
+            char junk[64]; while (recv(got, junk, sizeof junk, MSG_DONTWAIT) >= 0) {}   // what came while it was parked was for the socket the game closed
+            static _Atomic int said2; if (atomic_fetch_add(&said2, 1) < 50) LOG("nextendo: UDP port %u bound again: the socket closed with it is given back (its NAT mapping kept, as DEN)", ntohs(a.sin_port));
+            return 0;
+        }
+    }
     if (bind(h, (struct sockaddr *)&a, sizeof a) == 0) return 0;
     int e = errno;
     if (e == EADDRINUSE && a.sin_port && g_fd[s - NX_FD_BASE].type == SOCK_DGRAM) {   // a port another app holds: any port, as Pia then reports the one it got
@@ -474,10 +505,35 @@ int nx_close(int s) {
                 ip[0], ip[1], ip[2], ip[3], g_fd[i].peer_port, (unsigned long long)g_fd[i].sent, (unsigned long long)g_fd[i].rcvd, err ? ", pending error " : "", err ? strerror(err) : "");
         }
     }
+    uint16_t lport = 0;
+    if (g_fd[i].kind == K_SOCK && g_fd[i].type == SOCK_DGRAM) {
+        struct sockaddr_in me; socklen_t ml = sizeof me;
+        if (!getsockname(g_fd[i].host, (struct sockaddr *)&me, &ml) && me.sin_family == AF_INET) lport = ntohs(me.sin_port);
+        static _Atomic int said3;
+        if (g_fd[i].npe && atomic_fetch_add(&said3, 1) < 60) {   // by other end: Nextendo's server, its NAT check server, else a player or a relay (its address only as private / public)
+            uint8_t srv[4] = {0}, nat[4] = {0}; int hs, hn;
+            pthread_mutex_lock(&g_dns_mu); hs = g_server_c.have; if (hs) memcpy(srv, g_server_c.ip, 4); hn = g_nat_c.have; if (hn) memcpy(nat, g_nat_c.ip, 4); pthread_mutex_unlock(&g_dns_mu);
+            char line[900]; size_t o = (size_t)snprintf(line, sizeof line, "nextendo: UDP port %u traffic:", lport);
+            for (int k = 0; k < g_fd[i].npe && o < sizeof line - 80; k++) {
+                const nx_peer *pe = &g_fd[i].pe[k]; const uint8_t *ip = pe->ip;
+                int priv = ip[0] == 10 || ip[0] == 127 || (ip[0] == 192 && ip[1] == 168) || (ip[0] == 172 && ip[1] >= 16 && ip[1] <= 31) || (ip[0] == 100 && ip[1] >= 64 && ip[1] <= 127);
+                const char *who = hs && !memcmp(ip, srv, 4) ? "Nextendo server" : hn && !memcmp(ip, nat, 4) ? "NAT check server" : priv ? "a private address" : "a public address";
+                o += (size_t)snprintf(line + o, sizeof line - o, " [%s:%u out %u in %u]", who, pe->port, pe->out, pe->in);
+            }
+            if (g_fd[i].pe_more && o < sizeof line - 40) snprintf(line + o, sizeof line - o, " and %u datagrams with others", g_fd[i].pe_more);
+            LOG("%s", line);
+        }
+    }
     pthread_mutex_lock(&g_fd_mu);
     int h = g_fd[i].host; g_fd[i].kind = K_FREE; g_fd[i].host = -1;
+    int parked = 0;
+    if (lport) {
+        uint64_t now = ms_now(); park_purge(now);
+        for (int k = 0; k < g_npark; k++) if (g_park[k].port == lport) { close(g_park[k].host); g_park[k] = g_park[--g_npark]; break; }
+        if (g_npark < PARK_MAX) { g_park[g_npark].host = h; g_park[g_npark].port = lport; g_park[g_npark].at = now; g_npark++; parked = 1; }
+    }
     pthread_mutex_unlock(&g_fd_mu);
-    close(h);
+    if (!parked) close(h);
     return 0;
 }
 int nx_shutdown(int s, int how) { int h = host_of(s, K_SOCK); if (h < 0) return fail(EBADF); { static _Atomic int said; if (atomic_fetch_add(&said, 1) < 100) LOG("nextendo: shutdown socket %d (how %d)", s, how); } return shutdown(h, how) && errno != ENOTCONN ? fail(errno) : 0; }
@@ -575,8 +631,11 @@ long nx_recv(int s, void *b, unsigned long n, int flags) { return nx_recvfrom(s,
 long nx_recvfrom(int s, void *b, unsigned long n, int flags, void *sa, unsigned *salen) {
     int h = host_of(s, K_SOCK); struct sockaddr_in a; socklen_t al = sizeof a;
     if (h < 0) return fail(EBADF);
-    ssize_t r = recvfrom(h, b, n, host_flags(flags), sa ? (struct sockaddr *)&a : NULL, sa ? &al : NULL);
+    int dg = g_fd[s - NX_FD_BASE].type == SOCK_DGRAM;
+    memset(&a, 0, sizeof a);
+    ssize_t r = recvfrom(h, b, n, host_flags(flags), sa || dg ? (struct sockaddr *)&a : NULL, sa || dg ? &al : NULL);
     if (r < 0) return io_err(s, errno);
+    if (dg && a.sin_family == AF_INET) udp_note(s - NX_FD_BASE, &a.sin_addr, a.sin_port, 0);
     { int i = s - NX_FD_BASE; g_fd[i].rcvd += (uint64_t)r;
       if (!r && n && g_fd[i].type == SOCK_STREAM && !g_fd[i].eof_said) { g_fd[i].eof_said = 1; LOG("nextendo: socket %d: the server closed the connection (%u.%u.%u.%u:%u)", s, g_fd[i].peer[0], g_fd[i].peer[1], g_fd[i].peer[2], g_fd[i].peer[3], g_fd[i].peer_port); } }
     if (sa && salen) { if (al >= sizeof(struct sockaddr_in) - 8 && a.sin_family == AF_INET) sa_out(&a, sa, salen); else *salen = 0; }
@@ -591,6 +650,7 @@ long nx_sendto(int s, const void *b, unsigned long n, int flags, const void *sa,
     ssize_t r = sendto(h, b, n, host_flags(flags), have ? (struct sockaddr *)&a : NULL, have ? sizeof a : 0);
     if (r < 0) return io_err(s, errno);
     g_fd[s - NX_FD_BASE].sent += (uint64_t)r;
+    if (have) udp_note(s - NX_FD_BASE, &a.sin_addr, a.sin_port, 1); else { uint16_t pb = htons(g_fd[s - NX_FD_BASE].peer_port); udp_note(s - NX_FD_BASE, g_fd[s - NX_FD_BASE].peer, pb, 1); }
     return (long)r;
 }
 // msghdr: {void *name; u32 namelen, pad; iovec *iov; u32 iovlen, pad; void *control; u32 controllen; s32 flags}, iovec {void *base; u64 len} (mkwmp's GMsgHdr)
@@ -600,7 +660,7 @@ static long msg_io(int s, g_msghdr *m, int flags, int reading) {
     int h = host_of(s, K_SOCK);
     if (h < 0) return fail(EBADF);
     if (!m || (m->iovlen && !m->iov) || m->iovlen > 64) return fail(EINVAL);
-    struct iovec v[64]; struct sockaddr_in a; struct msghdr hm; memset(&hm, 0, sizeof hm);
+    struct iovec v[64]; struct sockaddr_in a; struct msghdr hm; memset(&hm, 0, sizeof hm); memset(&a, 0, sizeof a);
     for (uint32_t i = 0; i < m->iovlen; i++) { v[i].iov_base = m->iov[i].base; v[i].iov_len = (size_t)m->iov[i].len; }
     hm.msg_iov = v; hm.msg_iovlen = m->iovlen;
     if (m->name && m->namelen) {
@@ -609,6 +669,8 @@ static long msg_io(int s, g_msghdr *m, int flags, int reading) {
     }
     ssize_t r = reading ? recvmsg(h, &hm, host_flags(flags)) : sendmsg(h, &hm, host_flags(flags));
     if (r < 0) return io_err(s, errno);
+    if (hm.msg_name && a.sin_family == AF_INET) udp_note(s - NX_FD_BASE, &a.sin_addr, a.sin_port, !reading);
+    else if (!reading && g_fd[s - NX_FD_BASE].peer_port) { uint16_t pb = htons(g_fd[s - NX_FD_BASE].peer_port); udp_note(s - NX_FD_BASE, g_fd[s - NX_FD_BASE].peer, pb, 1); }
     { int i = s - NX_FD_BASE; if (reading) g_fd[i].rcvd += (uint64_t)r; else g_fd[i].sent += (uint64_t)r;
       if (reading && !r && g_fd[i].type == SOCK_STREAM && !g_fd[i].eof_said) { g_fd[i].eof_said = 1; LOG("nextendo: socket %d: the server closed the connection (%u.%u.%u.%u:%u)", s, g_fd[i].peer[0], g_fd[i].peer[1], g_fd[i].peer[2], g_fd[i].peer[3], g_fd[i].peer_port); } }
     if (reading) {
