@@ -209,6 +209,24 @@ public final class PackService extends Service {
         }
     }
 
+    static String duration(long ms) { long sec = ms / 1000; return sec >= 60 ? (sec / 60) + " min " + (sec % 60) + " s" : sec + " s"; }
+
+    /**
+     * A finished preparation's step logs (ondevice/logs/<step>.log, each with its "step … ran" line), copied to the app's log folder as prepare-<title ID>-<date>-<step>.log:
+     * the work folder can go once the pack is made, and these say where the time went (D2N 2026-12-07: Mario Kart 8 Deluxe's preparation was long and its logs were gone)
+     */
+    private void keepLogs(Job j) {
+        File from = new File(j.dir(), "logs"), to = new File(getExternalFilesDir(null), "logs");
+        File[] fs = from.listFiles((d, n) -> n.endsWith(".log"));
+        if (fs == null) return;
+        to.mkdirs();
+        String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date());
+        for (File f : fs) {
+            try { Files.copy(f.toPath(), new File(to, "prepare-" + j.titleId() + "-" + stamp + "-" + f.getName()).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING); }
+            catch (IOException e) { Log.w(TAG, "keep log " + f.getName() + ": " + e.getMessage()); }
+        }
+    }
+
     /** A pause the user asked for, in logcat (nxpack) and in the current step's log (ondevice/logs/<step>.log): who asked and when */
     private void logPause(Job j, String from) { stepLog(j, "pause asked (from " + from + ")"); }
 
@@ -349,7 +367,9 @@ public final class PackService extends Service {
                     break;
                 }
                 failure = null;
+                long t0 = android.os.SystemClock.elapsedRealtime();
                 String fail = step(j, i);
+                stepLog(j, "step " + s + " ran " + PackService.duration(android.os.SystemClock.elapsedRealtime() - t0) + " (" + (fail == null ? "done" : fail) + ")");
                 j.ended(s);
                 if (stopReason != null) { j.stepState(s, "pending"); break; }
                 // interrupted by the policy (which may have cleared since): wait if it still holds, then run the step again
@@ -370,6 +390,7 @@ public final class PackService extends Service {
             }
             if (j.next() < 0) {
                 j.state("done", null, null);
+                keepLogs(j);
                 // the split and the translation results are not needed once the library is in the pack
                 try {
                     Outputs.delete(new File(j.dir(), "split"));

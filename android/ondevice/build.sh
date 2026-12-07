@@ -53,6 +53,9 @@ cp $L/lz4/block/__init__.py $SP/lz4/block/
 EXT=(-shared -fPIC -O2 -I$INC -I$L/lz4libs -L$P/lib -lpython3.14 -Wl,-z,max-page-size=16384)
 $=CC $EXT -o $SP/lz4/_version.$SFX $L/lz4/_version.c $L/lz4libs/lz4.c $L/lz4libs/lz4hc.c
 $=CC $EXT -o $SP/lz4/block/_block.$SFX $L/lz4/block/_block.c $L/lz4libs/lz4.c $L/lz4libs/lz4hc.c
+# _nxyaz0 (nxyaz0.c, from Peanuts Native, MIT): Yaz0 in C for shader_split.py, a module of the Python home's lib-dynload (the split's Python loop is the fallback)
+$=CC -shared -fPIC -O2 -Wall -I$INC -ffile-prefix-map=$HERE/=android/ondevice/ -L$P/lib -lpython3.14 -Wl,-z,max-page-size=16384 -o $S/python/lib/python3.14/lib-dynload/_nxyaz0.$SFX $HERE/nxyaz0.c
+$BIN/llvm-strip --strip-debug $S/python/lib/python3.14/lib-dynload/_nxyaz0.$SFX
 # libnxpack.so (dm_pack.c: the C entry and the JNI one, class dev.nxnative.android.PackNative) and the test runner
 cp $P/lib/libpython3.14.so $S/lib/
 $=CC -shared -fPIC -O2 -Wall -I$INC -o $S/lib/libnxpack.so $HERE/dm_pack.c -L$P/lib -lpython3.14 -Wl,-z,max-page-size=16384
