@@ -139,7 +139,7 @@ HLE_FORCE("_ZN2nn7account9GetUserIdEPNS0_3UidERKNS0_10UserHandleE", "gets the Ui
     out->v[0] = h->v[0]; out->v[1] = h->v[1]; return RES_OK;
 }
 // nn::account::Nickname = struct { char name[33]; }, UTF-8
-HLE_FORCE("_ZN2nn7account11GetNicknameEPNS0_8NicknameERKNS0_3UidE", "user nickname: the user's name in DM_USERS (DM_NICK for the one default user)", Result, h_acc_GetNick, char *nick, const Uid *uid) { if (nx_on() && nx_username()[0]) { memset(nick, 0, 33); strncpy(nick, nx_username(), 32); return RES_OK; }
+HLE_FORCE_BIG("_ZN2nn7account11GetNicknameEPNS0_8NicknameERKNS0_3UidE", "user nickname: the user's name in DM_USERS (DM_NICK for the one default user)", Result, h_acc_GetNick, char *nick, const Uid *uid) { if (nx_on() && nx_username()[0]) { memset(nick, 0, 33); strncpy(nick, nx_username(), 32); return RES_OK; }
     int k = user_index(uid);
     memset(nick, 0, 33); strncpy(nick, g_users[k < 0 ? g_def : k].name, 32);
     return RES_OK;
@@ -148,9 +148,9 @@ HLE_FORCE("_ZN2nn7account11GetNicknameEPNS0_8NicknameERKNS0_3UidE", "user nickna
 // ---------- Online accounts: cut ----------
 // The host has only local accounts. Return the result of cancelling the SDK account applet,
 // ResultCancelledByUser (2124-0001). See "The network account check is cancelled offline" in docs/reference/services.md.
-HLE_FORCE("_ZN2nn7account36EnsureNetworkServiceAccountAvailableERKNS0_10UserHandleE", "offline network account check returns applet cancellation", Result, h_acc_EnsureNsa, const UserHandle *h) { if (nx_on() && nx_have_session()) return RES_OK; (void)h; return RES_ACC_CANCELLED; }
-HLE_FORCE("_ZN2nn7account26GetNetworkServiceAccountIdEPNS0_23NetworkServiceAccountIdERKNS0_10UserHandleE", "network service account, out of scope; cut", Result, h_acc_GetNsaId, void *id, const UserHandle *h) { if (nx_on() && nx_have_session()) { uint64_t a = nx_account_id(); if (id) memcpy(id, &a, 8); return RES_OK; } (void)id; (void)h; return RES_FAIL; }
-HLE_FORCE("_ZN2nn7account37LoadNetworkServiceAccountIdTokenCacheEPmPcmRKNS0_10UserHandleE", "network service account token, out of scope; cut", Result, h_acc_LoadTok, uint64_t *n, char *buf, uint64_t sz, const UserHandle *h) { if (nx_on()) { nx_reload(); size_t len = nx_token(buf, sz); if (len) LOG("nextendo: account token, %u bytes", (unsigned)len); else LOG("[RED] nextendo: no account token (no session, or the game's buffer of %u bytes is too small)", (unsigned)sz); if (n) *n = len; return len ? RES_OK : RES_FAIL; }
+HLE_FORCE_BIG("_ZN2nn7account36EnsureNetworkServiceAccountAvailableERKNS0_10UserHandleE", "offline network account check returns applet cancellation", Result, h_acc_EnsureNsa, const UserHandle *h) { if (nx_on() && nx_have_session()) return RES_OK; (void)h; return RES_ACC_CANCELLED; }
+HLE_FORCE_BIG("_ZN2nn7account26GetNetworkServiceAccountIdEPNS0_23NetworkServiceAccountIdERKNS0_10UserHandleE", "network service account, out of scope; cut", Result, h_acc_GetNsaId, void *id, const UserHandle *h) { if (nx_on() && nx_have_session()) { uint64_t a = nx_account_id(); if (id) memcpy(id, &a, 8); return RES_OK; } (void)id; (void)h; return RES_FAIL; }
+HLE_FORCE_BIG("_ZN2nn7account37LoadNetworkServiceAccountIdTokenCacheEPmPcmRKNS0_10UserHandleE", "network service account token, out of scope; cut", Result, h_acc_LoadTok, uint64_t *n, char *buf, uint64_t sz, const UserHandle *h) { if (nx_on()) { nx_reload(); size_t len = nx_token(buf, sz); if (len) LOG("nextendo: account token, %u bytes", (unsigned)len); else LOG("[RED] nextendo: no account token (no session, or the game's buffer of %u bytes is too small)", (unsigned)sz); if (n) *n = len; return len ? RES_OK : RES_FAIL; }
     (void)buf; (void)sz; (void)h; if (n) *n = 0; return RES_FAIL;
 }
 HLE_FORCE("_ZN2nn7account40ShowLicenseRequirementsForNetworkServiceERKNS0_10UserHandleE", "online membership notice applet, out of scope; cut", Result, h_acc_ShowLic, const UserHandle *h) { (void)h; return RES_FAIL; }
@@ -165,9 +165,9 @@ HLE_FORCE("_ZN2nn7account29LoadCachedNintendoAccountInfoEPNS0_25CachedNintendoAc
 // in main (main+0x5b64f0), which the D1Ev takeover below never sees. A host constructor that wrote no memory left the allocator's bytes in the vtable word,
 // and that call jumped through them (docs/reference/services.md, "An account AsyncContext needs its SDK constructor").
 // NintendoAccountAuthorizationRequestContext has no vtable: its constructor writes no memory, and its contents are read and written only by the interfaces below.
-HLE_FORCE("_ZN2nn7account44EnsureNetworkServiceAccountIdTokenCacheAsyncEPNS0_12AsyncContextERKNS0_10UserHandleE", "network service account token, out of scope; cut", Result, h_acc_EnsureTokAsync, void *ctx, const UserHandle *h) { if (nx_on() && nx_have_session()) return RES_OK; (void)ctx; (void)h; return RES_FAIL; }
+HLE_FORCE_BIG("_ZN2nn7account44EnsureNetworkServiceAccountIdTokenCacheAsyncEPNS0_12AsyncContextERKNS0_10UserHandleE", "network service account token, out of scope; cut", Result, h_acc_EnsureTokAsync, void *ctx, const UserHandle *h) { if (nx_on() && nx_have_session()) return RES_OK; (void)ctx; (void)h; return RES_FAIL; }
 HLE_FORCE("_ZN2nn7account12AsyncContext14GetSystemEventEPNS_2os11SystemEventE", "async completion event; fires immediately", Result, h_acc_AcGetEv, void *self, void *ev) { (void)self; hle_signal_system_event(ev); return RES_OK; }
-HLE_FORCE("_ZN2nn7account12AsyncContext9GetResultEv", "async result; networking is cut, always fails", Result, h_acc_AcGetRes, void *self) { if (nx_on() && nx_have_session()) return RES_OK; (void)self; return RES_FAIL; }
+HLE_FORCE_BIG("_ZN2nn7account12AsyncContext9GetResultEv", "async result; networking is cut, always fails", Result, h_acc_AcGetRes, void *self) { if (nx_on() && nx_have_session()) return RES_OK; (void)self; return RES_FAIL; }
 HLE_FORCE("_ZN2nn7account42NintendoAccountAuthorizationRequestContextC1Ev", "Nintendo Account authorization, out of scope; the constructor writes no memory", void, h_acc_NaCtor, void *self) { (void)self; }
 HLE_FORCE("_ZN2nn7account42NintendoAccountAuthorizationRequestContextD1Ev", "Nintendo Account authorization, out of scope", void, h_acc_NaDtor, void *self) { (void)self; }
 HLE_FORCE("_ZN2nn7account41CreateNintendoAccountAuthorizationRequestEPNS0_42NintendoAccountAuthorizationRequestContextERKNS0_10UserHandleERKNS0_45NintendoAccountAuthorizationRequestParametersEPvm",
@@ -225,7 +225,7 @@ HLE_FORCE("_ZN2nn7account27StoreSaveDataThumbnailImageERKNS0_3UidEPKvm", "save-d
     (void)uid; (void)img; (void)n; return RES_OK;
 }
 HLE_FORCE("_ZN2nn7account28DeleteSaveDataThumbnailImageERKNS0_3UidE", "save-data thumbnail; the host keeps none", Result, h_acc_DeleteThumb, const Uid *uid) { (void)uid; return RES_OK; }
-HLE_FORCE("_ZN2nn7account32IsNetworkServiceAccountAvailableEPbRKNS0_10UserHandleE", "network service account, out of scope; always unavailable", Result, h_acc_NsaAvail, uint8_t *out, const UserHandle *h) { if (nx_on()) { *out = (uint8_t)nx_have_session(); return RES_OK; } (void)h; *out = 0; return RES_OK; }
+HLE_FORCE_BIG("_ZN2nn7account32IsNetworkServiceAccountAvailableEPbRKNS0_10UserHandleE", "network service account, out of scope; always unavailable", Result, h_acc_NsaAvail, uint8_t *out, const UserHandle *h) { if (nx_on()) { *out = (uint8_t)nx_have_session(); return RES_OK; } (void)h; *out = 0; return RES_OK; }
 HLE_FORCE("_ZN2nn7account9CloseUserERKNS0_10UserHandleE", "close user; the handle holds no session", void, h_acc_CloseUser, const UserHandle *h) { (void)h; }
 HLE_FORCE("_ZN2nn7account12AsyncContext6CancelEv", "async context cancel; no request", Result, h_acc_AcCancel, void *self) { (void)self; return RES_OK; }
 HLE_FORCE("_ZN2nn7account12AsyncContext7HasDoneEPb", "async context: always done", Result, h_acc_AcHasDone, void *self, uint8_t *done) { (void)self; *done = 1; return RES_OK; }
