@@ -261,8 +261,13 @@ static void ub_flush(void) {
     if (last_n) vka_rw_point(g_cb, 'u', 0, last_n, last_d);
 }
 static void inst_close(void);
+// Outside a pass too (DM_VK_UB_DEFER_OUTSIDE, default 1, live; from Peanuts Native): the updates wait in UB and go to placed guest RAM together, with two scoped
+// barriers, before the next GPU work that may read them (vka_ub_flush: vka_exec.c, before such an op, a part's end and the submission's end). Before, each was copied at
+// once with a full barrier after it: 8-30 full barriers a frame in Mario Kart 8 Deluxe's races (D2N, 2026-12-08, the census of vka_tex.c), where Peanuts kept 4-6
+void vka_ub_flush(void) { if (!R.on && UB.n) { vka_disp_settle(g_cb); ub_flush(); } }
 int vka_rp_ub_defer(uint64_t dst, uint64_t n, const void *data) {
-    if (!R.on || !n || n > 65536 || !VKA_ENV("DM_VK_UB_DEFER", 1)) return 0;
+    if (!g_cb || !n || n > 65536 || !VKA_ENV("DM_VK_UB_DEFER", 1)) return 0;
+    if (!R.on && !VKA_ENV("DM_VK_UB_DEFER_OUTSIDE", 1)) return 0;
     for (uint64_t done = 0; done < n;) {
         VkBuffer b; VkDeviceSize o; uint64_t k = vka_addr_run(dst + done, n - done, &b, &o);
         if (!k) return 0;
