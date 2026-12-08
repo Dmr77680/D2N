@@ -63,6 +63,11 @@ final class MiiFirmware {
     /** The import: first the prod.keys file, then the firmware .zip */
     static void start(Activity a) {
         if (!load()) { Toast.makeText(a, Tx.s(R.string.mii_unavailable), Toast.LENGTH_LONG).show(); return; }
+        if (GameImport.haveKeys(a) && keys(GameImport.keysFile(a).getPath()) == 0) {   // the keys the NSP / XCI import kept: the firmware only
+            Toast.makeText(a, Tx.s(R.string.mii_pick_firmware), Toast.LENGTH_LONG).show();
+            a.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK_FIRMWARE);
+            return;
+        }
         Toast.makeText(a, Tx.s(R.string.mii_pick_keys), Toast.LENGTH_LONG).show();
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
         a.startActivityForResult(i, PICK_KEYS);

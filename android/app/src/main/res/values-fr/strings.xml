@@ -454,7 +454,7 @@
     <string name="settings_pick_another_sound">Choisir un autre son</string>
     <string name="settings_use_the_built_in_sounds">Utiliser les sons intégrés</string>
     <string name="home_a_folder_with_base_and">Un dossier (avec base/, et updates/ s\'il y en a)</string>
-    <string name="home_a_nup_file_or_an">Un fichier .nup, ou un fichier .nsp de NSP Box</string>
+    <string name="home_a_nup_file_or_an">Un fichier .nup, NSP ou XCI</string>
     <string name="home_a_nup_or_nsp_file">Un fichier .nup ou .nsp (utilisé sur place)</string>
     <string name="home_allow_all_files_access">Autoriser l\'accès à Tous les fichiers</string>
     <string name="prepare_a_zip_file_made_by">Un fichier .zip (fait par Exporter le pack…)</string>
@@ -1503,4 +1503,15 @@
     <string name="mii_settings_have">Mii : visages ajoutés (toucher pour remplacer)</string>
     <string name="mii_row_add">Pour voir le visage des Mii des joueurs, ajoute tes clés et ton firmware</string>
     <string name="mii_row_have">Visages ajoutés : toucher pour remplacer</string>
+    <string name="imp_title">Convertir ce jeu</string>
+    <string name="imp_offer_text">%1$s est chiffré. D2N peut le convertir en .nup avec les clés de ta propre console (prod.keys) : le jeu, sa mise à jour et ses DLC trouvés dans le même dossier sont réunis dans un seul fichier .nup, à côté. Le jeu est recopié une fois (quelques minutes, et autant d\'espace libre que la taille du jeu), puis le .nup est ajouté comme d\'habitude.</string>
+    <string name="imp_keys_kept">D2N te demandera ton prod.keys une seule fois et en gardera une copie dans son espace privé, pour ne plus le redemander. D2N ne fournit pas de clés.</string>
+    <string name="imp_convert">Convertir</string>
+    <string name="imp_reading">Lecture de ton jeu…</string>
+    <string name="imp_no_game">aucun jeu trouvé dans ce fichier</string>
+    <string name="imp_no_room">pas assez d\'espace libre : %1$s Go nécessaires, %2$s Go libres</string>
+    <string name="imp_converting">Conversion de %1$d fichier(s), environ %2$s Go…</string>
+    <string name="imp_progress">Conversion : %1$d %% (%2$s sur %3$s Go). Garde D2N ouvert.</string>
+    <string name="imp_failed">Le jeu n\'a pas été converti : %1$s</string>
+    <string name="imp_done">%1$s est prêt : ajout en cours…</string>
 </resources>

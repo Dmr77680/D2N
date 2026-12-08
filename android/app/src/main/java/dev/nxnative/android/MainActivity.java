@@ -2124,6 +2124,7 @@ public final class MainActivity extends Activity {
         if (Ondevice.activityResult(this, request, result, data)) return;
         if (Covers.activityResult(this, request, result, data)) return;
         if (MiiFirmware.activityResult(this, request, result, data)) return;   // the optional Mii heads import's two pickers
+        if (GameImport.activityResult(this, request, result, data)) return;     // the NSP / XCI import's keys picker
         if (request == ReadinessActivity.REQUEST) { if (result == ReadinessActivity.FIX_DRIVER) GpuDriver.dialog(this, PICK_DRIVER); return; }   // its "Pick a GPU driver"
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         if (request == PICK_BG) {
@@ -2177,6 +2178,7 @@ public final class MainActivity extends Activity {
      */
     private void gamePicked(File game) {
         if (relinkFor != null) { Game g = relinkFor; relinkFor = null; relinkTo(g, game); return; }
+        if (GameImport.only(game)) { GameImport.offer(this, game); return; }   // an XCI or a compressed dump: made into a .nup with the player's keys first
         if (Nup.isNup(game) || Nup.wrongCase(game)) { nupPicked(game); return; }
         if (Pack.npdmOf(game) != null) { addAll(List.of(game), true); return; }
         List<File> found = PackFind.gamesIn(game);
@@ -2187,6 +2189,9 @@ public final class MainActivity extends Activity {
         }
         addAll(found, false);
     }
+
+    /** A .nup GameImport made from an NSP / XCI: added as a picked .nup */
+    void addImported(File nup) { gamePicked(nup); }
 
     /** A single .nup (NUP.md): its name and access checked here, the rest as every game (addAll) */
     private void nupPicked(File nup) {
@@ -2259,7 +2264,8 @@ public final class MainActivity extends Activity {
         if (single) {
             Pick k = picks.get(0);
             if (k.error != null) {
-                if (k.plain != null) Ui.explain(this, Tx.s(R.string.home_cannot_use_this_nsp), k.plain, k.error).setPositiveButton(android.R.string.ok, null).show();
+                if (Nsp.ENCRYPTED.equals(k.plain)) GameImport.offer(this, k.game);   // an encrypted NSP: made into a .nup with the player's keys (GameImport)
+                else if (k.plain != null) Ui.explain(this, Tx.s(R.string.home_cannot_use_this_nsp), k.plain, k.error).setPositiveButton(android.R.string.ok, null).show();
                 else error(k.error);
                 return;
             }

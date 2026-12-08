@@ -478,7 +478,7 @@
     <string name="settings_pick_another_sound">Pick another sound</string>
     <string name="settings_use_the_built_in_sounds">Use the built-in sounds</string>
     <string name="home_a_folder_with_base_and">A folder (with base/, and updates/ if any)</string>
-    <string name="home_a_nup_file_or_an">A .nup file, or an NSP Box .nsp file</string>
+    <string name="home_a_nup_file_or_an">A .nup, NSP or XCI file</string>
     <string name="home_a_nup_or_nsp_file">A .nup or .nsp file (used where it is)</string>
     <string name="home_allow_all_files_access">Allow All files access</string>
     <string name="prepare_a_zip_file_made_by">A .zip file (made by Export pack…)</string>
@@ -1578,4 +1578,15 @@
     <string name="mii_settings_have">Mii: faces added (tap to replace)</string>
     <string name="mii_row_add">To see the players\' Mii faces, add your keys and firmware</string>
     <string name="mii_row_have">Faces added: tap to replace</string>
+    <string name="imp_title">Convert this game</string>
+    <string name="imp_offer_text">%1$s is encrypted. D2N can convert it into a .nup with your own console\'s keys (prod.keys): the game, its update and its DLC found in the same folder go into one .nup file beside it. This copies the whole game once (a few minutes, and as much free space as the game takes), then the .nup is added as usual.</string>
+    <string name="imp_keys_kept">D2N will ask for your prod.keys once and keep a copy in its private storage, so it does not ask again. D2N does not provide keys.</string>
+    <string name="imp_convert">Convert</string>
+    <string name="imp_reading">Reading your game…</string>
+    <string name="imp_no_game">no game was found in this file</string>
+    <string name="imp_no_room">not enough free space: %1$s GB needed, %2$s GB free</string>
+    <string name="imp_converting">Converting %1$d file(s), about %2$s GB…</string>
+    <string name="imp_progress">Converting: %1$d %% (%2$s of %3$s GB). Keep D2N open.</string>
+    <string name="imp_failed">The game was not converted: %1$s</string>
+    <string name="imp_done">%1$s is ready: adding it…</string>
 </resources>
