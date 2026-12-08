@@ -89,7 +89,7 @@ final class GameImport {
     }
 
     /** The conversion: the game's base, update and DLC (the picked file and the dumps beside it of the same game) into one .nup, with a progress message */
-    private static void convert(MainActivity a, File game) {
+    private static void convert(MainActivity a, File picked) {
         android.widget.TextView msg = new android.widget.TextView(a);
         int pad = (int) (20 * a.getResources().getDisplayMetrics().density);
         msg.setPadding(pad, pad / 2, pad, 0);
@@ -98,37 +98,42 @@ final class GameImport {
                 .setNegativeButton(Tx.s(R.string.common_cancel), (d, w) -> NxImport.cancel(true)).show();
         a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         new Thread(() -> {
-            String err = null; File out = null;
+            String err = null; File out = null; File game = picked;
             try {
                 NxImport.cancel(false);
                 if (NxImport.keys(keysFile(a).getPath()) != 0) throw new IOException(Tx.s(R.string.mii_keys_bad, NxImport.lastError()));
+                // The picked file may be the game's, its update's or a DLC's (a picked folder's first encrypted NSP): every dump in its folder is read, the game is
+                // the one that holds a base (kind 0) of the picked file's application, and its update and DLC are the dumps of that same application
                 JSONArray mine = new JSONArray(orFail(NxImport.probe(game.getPath()), game));
-                String base = null;
-                for (int i = 0; i < mine.length(); i++) {
-                    JSONObject t = mine.getJSONObject(i);
-                    if (t.optInt("kind") == 0) { base = t.optString("title_id"); break; }
-                    if (base == null) base = t.optString("app_id");
-                }
-                if (base == null || base.isEmpty()) throw new IOException(Tx.s(R.string.imp_no_game));
-                // The update and the DLC: the dumps beside it that belong to the same game (their app_id)
-                List<String> in = new ArrayList<>(); in.add(game.getPath()); long size = sizeOf(mine);
+                String app = null;
+                for (int i = 0; i < mine.length(); i++) { String x = mine.getJSONObject(i).optString("app_id"); if (!x.isEmpty()) { app = x; break; } }
+                if (app == null) throw new IOException(Tx.s(R.string.imp_no_game));
                 File dir = game.getParentFile();
+                List<File> files = new ArrayList<>(); files.add(game);
                 File[] kids = dir == null ? null : dir.listFiles();
-                if (kids != null) for (File f : kids) {
-                    if (f.equals(game) || !dumpFile(f)) continue;
-                    String p = NxImport.probe(f.getPath());
+                if (kids != null) for (File f : kids) if (!f.equals(game) && dumpFile(f)) files.add(f);
+                List<String> in = new ArrayList<>(); long size = 0; String base = null; File baseFile = null;
+                for (File f : files) {
+                    String p = f == game ? mine.toString() : NxImport.probe(f.getPath());
                     if (p == null) continue;
                     JSONArray ts = new JSONArray(p); boolean same = false;
-                    for (int i = 0; i < ts.length(); i++) if (base.equalsIgnoreCase(ts.getJSONObject(i).optString("app_id"))) same = true;
+                    for (int i = 0; i < ts.length(); i++) {
+                        JSONObject t = ts.getJSONObject(i);
+                        if (!app.equalsIgnoreCase(t.optString("app_id"))) continue;
+                        same = true;
+                        if (t.optInt("kind") == 0 && base == null) { base = t.optString("title_id"); baseFile = f; }
+                    }
                     if (same) { in.add(f.getPath()); size += sizeOf(ts); }
                 }
+                if (base == null) throw new IOException(Tx.s(R.string.imp_no_base));
+                game = baseFile;   // the .nup is named after the game's own file
                 String name = game.getName(); int dot = name.lastIndexOf('.'); if (dot > 0) name = name.substring(0, dot);
                 File where = dir != null && dir.canWrite() ? dir : a.getExternalFilesDir("imports");
                 if (where == null) throw new IOException("no folder to write the .nup into");
                 out = new File(where, name + ".nup");
                 if (where.getUsableSpace() < size + (256L << 20)) throw new IOException(Tx.s(R.string.imp_no_room, gb(size + (256L << 20)), gb(where.getUsableSpace())));
-                final int files = in.size(); final long total = size;
-                a.runOnUiThread(() -> msg.setText(Tx.s(R.string.imp_converting, files, gb(total))));
+                final int nfiles = in.size(); final long total = size;
+                a.runOnUiThread(() -> msg.setText(Tx.s(R.string.imp_converting, nfiles, gb(total))));
                 final long[] last = {0};
                 int rc = NxImport.writeNup(out.getPath(), in.toArray(new String[0]), base, -1, new String[0], (step, done, all) -> {
                     long now = System.currentTimeMillis();
@@ -137,7 +142,7 @@ final class GameImport {
                     a.runOnUiThread(() -> msg.setText(Tx.s(R.string.imp_progress, pct, gb(done), gb(all))));
                 });
                 if (rc != 0) throw new IOException(NxImport.lastError());
-                android.util.Log.i("nxnative", "import: " + files + " dump file(s) of " + base + " made into " + out.getName());
+                android.util.Log.i("nxnative", "import: " + nfiles + " dump file(s) of " + base + " made into " + out.getName());
             } catch (Exception e) { err = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName(); }
             String why = err; File nup = out;
             a.runOnUiThread(() -> {

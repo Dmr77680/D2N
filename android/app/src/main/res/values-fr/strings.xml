@@ -1514,4 +1514,5 @@
     <string name="imp_progress">Conversion : %1$d %% (%2$s sur %3$s Go). Garde D2N ouvert.</string>
     <string name="imp_failed">Le jeu n\'a pas été converti : %1$s</string>
     <string name="imp_done">%1$s est prêt : ajout en cours…</string>
+    <string name="imp_no_base">le jeu lui-même n\'est pas dans ce dossier : mets le NSP ou XCI du jeu à côté de sa mise à jour et de ses DLC</string>
 </resources>

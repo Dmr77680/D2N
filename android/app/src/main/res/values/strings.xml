@@ -1589,4 +1589,5 @@
     <string name="imp_progress">Converting: %1$d %% (%2$s of %3$s GB). Keep D2N open.</string>
     <string name="imp_failed">The game was not converted: %1$s</string>
     <string name="imp_done">%1$s is ready: adding it…</string>
+    <string name="imp_no_base">the game itself was not found in this folder: put the game\'s NSP or XCI beside its update and DLC</string>
 </resources>

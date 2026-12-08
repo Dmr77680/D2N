@@ -2293,8 +2293,10 @@ public final class MainActivity extends Activity {
             return;
         }
         List<String> ok = new ArrayList<>(), unsupported = new ArrayList<>(), prepare = new ArrayList<>(), noPack = new ArrayList<>(), failed = new ArrayList<>(), twice = new ArrayList<>();
+        File encrypted = null;   // a picked folder's encrypted NSP (the game's, its update's or a DLC's): its conversion is offered once (GameImport finds the game's own file)
         for (Pick k : picks) {
             if (k.unsupported) { unsupported.add(k.game.getName() + " (" + k.id + ")"); continue; }
+            if (Nsp.ENCRYPTED.equals(k.plain)) { if (encrypted == null) encrypted = k.game; continue; }
             if (k.error != null) { failed.add(k.plain != null ? k.game.getName() + ": " + k.plain : k.error); continue; }
             if (k.pack != null) {
                 String err = add(k.game, k.id, k.pack.dir, null);
@@ -2315,6 +2317,10 @@ public final class MainActivity extends Activity {
         if (!failed.isEmpty()) m.append(m.length() > 0 ? "\n\n" : "").append(Tx.s(R.string.home_not_added_list, TextUtils.join(" ", failed)));
         if (!twice.isEmpty()) m.append(m.length() > 0 ? "\n\n" : "").append(Tx.s(R.string.home_both_cards_kept, TextUtils.join(", ", twice)));
         android.util.Log.i("nxnative", "Add game: " + m.toString().replace("\n\n", " | "));
+        if (encrypted != null) {   // the conversion first; a summary of the rest, when there is one, after it is offered
+            GameImport.offer(this, encrypted);
+            if (m.length() == 0) return;
+        }
         new PadFocus.Builder(this).setTitle(ok.isEmpty() && prepare.isEmpty() ? Tx.s(R.string.home_no_game_added) : Tx.s(R.string.home_games_added)).setMessage(m).setPositiveButton(android.R.string.ok, null).show();
     }
 
