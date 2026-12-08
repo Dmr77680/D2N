@@ -599,6 +599,10 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         // Whether it is this block, one of its lines or something else is not known yet: the next run on the device tells
         boolean lowRam = memInfo.totalMem > 0 && memInfo.totalMem < (10L << 30) && !id.startsWith("01");
         lowRamDevice = lowRam;
+        // D2N, 2026-12-08: a Switch 1 title (01…) runs in handheld mode on a device with less than 10 GiB of RAM (8 GB: the Retroid Pocket 5), console mode elsewhere (12 GB and
+        // more: the Retroid Pocket 6, the AYN Thor). Mario Kart 8 Deluxe draws 1280x720 handheld and 1920x1080 docked: on the Retroid Pocket 5 (Adreno 650) its heaviest race took
+        // 14 ms of GPU time a frame docked and dipped under 60 fps, as on Peanuts Native. A DM_OPMODE line of the player's (env.txt) comes later and wins
+        if (id.startsWith("01") && memInfo.totalMem > 0 && memInfo.totalMem < (10L << 30)) env.add("DM_OPMODE=0");
         if (lowRam) {
             env.add("DM_VK_GPL_OPT=0");   // (on, measured on the Retroid Pocket 5: GPU 33 ms a frame against 28.6 off, 27.0 fps against 27.9: its background thread costs more than it gains there)
             // D2N, 8 GB (Retroid Pocket 5): Mario Kart World uses ~2 GiB of images, the Strong saver's ceiling is a sixth of RAM (1.28 GiB), so images were dropped and made
