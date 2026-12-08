@@ -155,8 +155,34 @@ void vka_xp_ts(VkCommandBuffer cb, int site) {
     if (cb == vka_rp_cb()) vka_enc_sync();
     rs(cb, qp, q, 1); wr(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, qp, q);
 }
+// The full barriers' sites (file:line) and how many each records, for a census line with the replay statistics (vka_exec.c, every 300 frames): which steps still
+// drain the whole GPU. D2N, 2026-12-08: after the scoped barriers Mario Kart 8 Deluxe's races kept 11-14 full barriers a frame where Peanuts Native kept 4-6, at sites
+// Peanuts handles otherwise. DM_VK_BAR_SITES=0 (live) turns the census off
+#define BS_N 64
+static struct { const char *_Atomic file; int line; _Atomic uint64_t n; } g_bsite[BS_N];
+static void bsite_note(const char *file, int line) {
+    unsigned h = ((unsigned)((uintptr_t)file >> 4) * 31u + (unsigned)line) % BS_N;
+    for (unsigned i = 0; i < 8; i++) {
+        unsigned k = (h + i) % BS_N; const char *f = atomic_load_explicit(&g_bsite[k].file, memory_order_acquire);
+        if (f == file && g_bsite[k].line == line) { atomic_fetch_add_explicit(&g_bsite[k].n, 1, memory_order_relaxed); return; }
+        if (!f) {
+            const char *z = NULL; g_bsite[k].line = line;
+            if (atomic_compare_exchange_strong(&g_bsite[k].file, &z, file)) { atomic_fetch_add_explicit(&g_bsite[k].n, 1, memory_order_relaxed); return; }
+        }
+    }
+}
+void vka_bar_sites(char *b, size_t n, double frames) {
+    b[0] = 0; if (frames <= 0 || !VKA_ENV("DM_VK_BAR_SITES", 1)) return;
+    int idx[BS_N]; uint64_t cnt[BS_N]; int m = 0;
+    for (int k = 0; k < BS_N; k++) { uint64_t c = atomic_exchange_explicit(&g_bsite[k].n, 0, memory_order_relaxed); if (c && atomic_load(&g_bsite[k].file)) { idx[m] = k; cnt[m] = c; m++; } }
+    if (!m) return;
+    for (int i = 0; i < m; i++) for (int j = i + 1; j < m; j++) if (cnt[j] > cnt[i]) { uint64_t t = cnt[i]; cnt[i] = cnt[j]; cnt[j] = t; int u = idx[i]; idx[i] = idx[j]; idx[j] = u; }
+    size_t k = (size_t)snprintf(b, n, "full barriers by site, a frame:");
+    for (int i = 0; i < m && i < 10 && k < n; i++) k += (size_t)snprintf(b + k, n - k, " %s:%d %.1f", atomic_load(&g_bsite[idx[i]].file), g_bsite[idx[i]].line, cnt[i] / frames);
+}
 void vka_barrier_at(VkCommandBuffer cb, const char *file, int line) {
     vka_n_bar++;
+    if (file) bsite_note(file, line);
     { extern uint64_t vka_disp_cleared; VkCommandBuffer p = cb; if (cb && atomic_compare_exchange_strong(&vka_disp_pend, &p, VK_NULL_HANDLE)) vka_disp_cleared++; }   // this barrier also orders the dispatches before it (vka_disp_settle)
     VkMemoryBarrier mb = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT, .dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT};
     vk.vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &mb, 0, NULL, 0, NULL);
