@@ -2830,6 +2830,14 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
             VLOG("rt log draw %u vertices: attribute 0 format %#x offset %u stream %u stride %u buffer %#llx size %#llx first %d (-2 - base vertex when indexed); %d vertices read: min %g %g %g %g max %g %g %g %g; raw %08x %08x %08x %08x | %08x %08x %08x %08x",
                  g_rtl_d - 1, a.fmt, a.offset, a.stream, sd, (unsigned long long)base, (unsigned long long)(a.stream < 16 ? d->vbuf[a.stream].size : 0), dw ? dw->first : di ? -2 - di->base_vertex : -1, nv,
                  mn[0], mn[1], mn[2], mn[3], mx[0], mx[1], mx[2], mx[3], raw[0][0], raw[0][1], raw[0][2], raw[0][3], raw[1][0], raw[1][1], raw[1][2], raw[1][3]);
+            // D2N, 2026-12-11 (Splatoon 3's full-screen quads that leave their targets as cleared): an indexed draw's index type and first indices, and every attribute's format
+            if (di && rtl_room()) {
+                char ixs[160] = ""; size_t io = 0; int isz = di->itype == 0 ? 1 : di->itype == 1 ? 2 : 4;
+                for (int v = 0; v < cnt && v < 12 && io < sizeof ixs - 16; v++) { uint32_t ix = 0; if (!di->ibuf || !cpu_read(di->ibuf + (uint64_t)v * isz, &ix, (size_t)isz)) { io += (size_t)snprintf(ixs + io, sizeof ixs - io, " ?"); break; } io += (size_t)snprintf(ixs + io, sizeof ixs - io, " %u", ix); }
+                char at[300] = ""; size_t ao = 0;
+                for (int i = 0; i < d->nattr && i < 8 && ao < sizeof at - 48; i++) ao += (size_t)snprintf(at + ao, sizeof at - ao, " a%d fmt %#x off %u stream %u", i, d->attr[i].fmt, d->attr[i].offset, d->attr[i].stream);
+                VLOG("rt log draw %u indices: type %d (%d bytes) buffer %#llx base vertex %d first indices%s; attributes%s", g_rtl_d - 1, di->itype, isz, (unsigned long long)di->ibuf, (int)di->base_vertex, ixs, at);
+            }
         }
     }
     if (hd) {   // DM_VK_PARTLOG / DM_VK_ZLOG: the draw's depth state (vka_rp_zstats)
