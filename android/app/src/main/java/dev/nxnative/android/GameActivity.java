@@ -641,9 +641,10 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         clockNote = "[nxlaunch] GPU at full speed: " + (gpuFull ? "on" : "off (DM_VK_GPU_FLOOR=0)") + (overclock != null ? "; overclocked GPU: " + overclock : "");
         int ramLevel = lowRam ? 2 : Prefs.ramSaverLevel(this, id);   // 0 off, 1 RAM saver, 2 Strong (the host reads DM_VK_RAM_SAVER=2 for the finest two texture levels left out, a sixth of RAM for the texture cache, one background compile at a time)
         if (ramLevel > 0) { env.add("DM_MEM_FILEBACK=1"); env.add("DM_MEM_FILEBACK_KINDS=shader,texture"); env.add("DM_VK_RAM_SAVER=" + ramLevel); }   // Game settings › RAM saver: texture pools in a file in TMPDIR, the cache folder (vka_mem.c "File-backed pools"); lines of env.txt or the game's own come later and win
-        // D2N, 2026-12-11 (Splatoon 3 in bring-up, a black picture on the Retroid Pocket 6): test builds log what each pass of frames 1800-1801 leaves in its
-        // the state of each full-screen draw from frame 1800 (DM_VK_RT_LOG), so the tester has nothing to type. Lines of the player's come later and win (DM_VK_NANSCAN=0 turns it off)
-        if ("0100C2500FC20000".equalsIgnoreCase(id) && UpdateCheck.appVersion(BuildConfig.VERSION_NAME) == null) { env.add("DM_VK_RT_LOG=1920x1080"); env.add("DM_VK_RT_LOG_FROM=1800"); env.add("DM_VK_RT_LOG_LINES=2500"); }
+        // D2N, 2026-12-11 (Splatoon 3 in bring-up, a black picture on the Retroid Pocket 6): its full-screen quads (a vertex shader placing them from uniform data) draw
+        // nothing, the final copy into the window texture included. Test builds try it with inline uniform updates no longer deferred, in a pass or outside one
+        // (DM_VK_UB_DEFER, DM_VK_UB_DEFER_OUTSIDE), and log the full-screen draws from frame 1800 (DM_VK_RT_LOG). Lines of the player's come later and win
+        if ("0100C2500FC20000".equalsIgnoreCase(id) && UpdateCheck.appVersion(BuildConfig.VERSION_NAME) == null) { env.add("DM_VK_UB_DEFER=0"); env.add("DM_VK_UB_DEFER_OUTSIDE=0"); env.add("DM_VK_RT_LOG=1920x1080"); env.add("DM_VK_RT_LOG_FROM=1800"); env.add("DM_VK_RT_LOG_LINES=2500"); }
         String padMap = Prefs.padMap(this, id);   // Button mapping (Game settings, Settings): wins over the label swap's A/B for the buttons it names
         if (!padMap.isEmpty()) env.add("DM_PAD_MAP=" + padMap);
         env.add("DM_MOTION_SENS=" + Prefs.motionFactor(this, id));   // Game settings › Controls › Motion sensitivity (the phone's gyro, 50 % unless the player chose; env.txt lines come later and win)
