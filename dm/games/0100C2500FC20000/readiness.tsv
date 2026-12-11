@@ -1,6 +1,6 @@
 # What this game needs of an Android phone, for the launcher's readiness check (android/README.md "Readiness check"; the format in dm/games/README.md "Readiness rows").
 # <required|degraded> <TAB> <fact> <TAB> <at least> <TAB> <title>: <why>.
 
-# Bring-up (2026-12-11): upstream's provisional profile of update 12.0.0, without shader tables yet (the phone's Prepare splits the dump in full). Not run on a phone yet:
+# Bring-up (2026-12-11): upstream's provisional profile of update 12.0.0, with shader tables split on a Retroid Pocket 6 (2026-12-11). Not run on a phone yet:
 # the launcher shows its warning on every phone. Rows for memory and features come from measured runs; none yet (open).
 status	bring-up
