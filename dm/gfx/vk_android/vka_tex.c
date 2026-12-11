@@ -2364,6 +2364,38 @@ void mtl_tex_release(tex_t *t) {
 static vka_img **g_wb; static int g_nwb, g_wbcap;
 // A linear texture whose GPU writes are copied back into its storage (vka_tex_writeback): one level-free, single-sample colour texture of plain texels
 static int img_wb_kind(const vka_img *im) { return (im->d.flags & (NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET)) && im->mem && im->samples == 1 && im->f.kind < 3 && im->f.bw == 1; }
+// D2N, 2026-12-11 (Splatoon 3's black screen): what the CPU reads from a small copied-back linear texture, the GPU's last copy-back (an exposure or luminance
+// result the game reads on the CPU, as agl does). Logged at each tiny texture's first writes and then every 300 frames, before this write's copy-back is queued:
+// the values are those of an earlier frame's copy-back. DM_VK_WB_PEEK=0: off
+static float wbp_half(uint16_t h) {
+    uint32_t sg = (uint32_t)(h >> 15) << 31, e = (h >> 10) & 31, m = h & 1023, b;
+    if (!e) { if (!m) b = sg; else { e = 113; while (!(m & 1024)) { m <<= 1; e--; } b = sg | e << 23 | (m & 1023) << 13; } }
+    else if (e == 31) b = sg | 0x7f800000u | m << 13; else b = sg | (e + 112) << 23 | m << 13;
+    float f; memcpy(&f, &b, 4); return f;
+}
+static void wb_peek_locked(const vka_img *im) {   // (g_tmu held)
+    static int on = -1; if (on < 0) on = VKA_ENV("DM_VK_WB_PEEK", 1);
+    if (!on || !im->mem || (uint64_t)im->w * im->h > 256 || im->f.kind != 0) return;
+    enum { NS = 32 }; static struct { uint64_t serial, last; uint32_t n; } t[NS]; static int nt;
+    int i = 0; while (i < nt && t[i].serial != im->serial) i++;
+    if (i == nt) { if (nt == NS) return; t[nt].serial = im->serial; t[nt].last = 0; t[nt].n = 0; nt++; }
+    uint64_t f = vka_frame();
+    if (t[i].n >= 6 && f - t[i].last < 300) return;
+    t[i].n++; t[i].last = f;
+    char buf[512]; size_t o = 0; const uint8_t *p = (const uint8_t *)im->mem; uint32_t bpb = im->f.bpb, nt2 = im->w * im->h < 4 ? im->w * im->h : 4;
+    for (uint32_t k = 0; k < nt2 && o < sizeof buf - 64; k++) {
+        const uint8_t *q = p + (size_t)k * bpb;
+        o += snprintf(buf + o, sizeof buf - o, " [");
+        if (bpb == 8 || bpb == 2 || bpb == 4) {   // half-float channels for 16-bit-per-channel float formats, else raw words
+            if (bpb == 4 && im->f.vk != VK_FORMAT_R16G16_SFLOAT) { float v; memcpy(&v, q, 4); o += snprintf(buf + o, sizeof buf - o, "%g", v); }
+            else for (uint32_t c = 0; c < bpb / 2; c++) { uint16_t h; memcpy(&h, q + 2 * c, 2); o += snprintf(buf + o, sizeof buf - o, "%s%g", c ? " " : "", wbp_half(h)); }
+        } else if (bpb == 16) for (uint32_t c = 0; c < 4; c++) { float v; memcpy(&v, q + 4 * c, 4); o += snprintf(buf + o, sizeof buf - o, "%s%g", c ? " " : "", v); }
+        else for (uint32_t c = 0; c < bpb && c < 16; c++) o += snprintf(buf + o, sizeof buf - o, "%02x", q[c]);
+        o += snprintf(buf + o, sizeof buf - o, "]");
+    }
+    VLOG("linear texture serial %llu %ux%u format %#x (VkFormat %d): the CPU reads%s%s at frame %llu", (unsigned long long)im->serial, im->w, im->h, im->d.format, (int)im->f.vk,
+         buf, im->w * im->h > 4 ? " …" : "", (unsigned long long)f);
+}
 void vka_img_written_at(vka_img *im, const char *file, int line) {
     if (!im) return;
     if (im->par) vka_img_written_at(im->par, file, line);   // a level child's write is its parent's
@@ -2381,6 +2413,7 @@ void vka_img_written_at(vka_img *im, const char *file, int line) {
     if (img_wb_kind(im)) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 32)   // which GPU writes a copied-back linear texture takes (the copy-back covers the whole image)
         VLOG("linear texture serial %llu %ux%u format %#x: GPU write at frame %llu (%s:%d)%s", (unsigned long long)im->serial, im->w, im->h, im->d.format,
              (unsigned long long)vka_frame(), file, line, im->wb_pending ? ", a copy-back already queued" : ""); }
+    if (img_wb_kind(im)) wb_peek_locked(im);
     if (img_wb_kind(im) && !im->wb_pending) {
         if (g_nwb == g_wbcap) { g_wbcap = g_wbcap ? 2 * g_wbcap : 32; g_wb = realloc(g_wb, (size_t)g_wbcap * sizeof *g_wb); }
         im->wb_pending = 1; im->refs++; g_wb[g_nwb++] = im;
