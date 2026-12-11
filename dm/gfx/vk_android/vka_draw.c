@@ -453,7 +453,10 @@ static uint32_t g_rtl_gen = UINT32_MAX, g_rtl_w, g_rtl_h, g_rtl_d; static int g_
 static int rtl_size(uint32_t w, uint32_t h) {
     uint32_t g = atomic_load_explicit(&vka_env_gen, memory_order_relaxed);
     if (g != g_rtl_gen) { g_rtl_gen = g; g_rtl_w = g_rtl_h = 0; char b[64]; unsigned a, c; if (vka_env_str("DM_VK_RT_LOG", b, sizeof b) && sscanf(b, "%ux%u", &a, &c) == 2) { g_rtl_w = a; g_rtl_h = c; } }
-    return g_rtl_w && w == g_rtl_w && h == g_rtl_h;
+    // D2N, 2026-12-11: DM_VK_RT_LOG_FROM=<frame> (read once): no pass is logged before that frame, to reach a game's steady frames (Splatoon 3's black picture)
+    static int64_t from = -1; if (from < 0) { const char *f = getenv("DM_VK_RT_LOG_FROM"); from = f ? (int64_t)strtoull(f, NULL, 10) : 0; }
+    uint64_t vka_frame(void);
+    return g_rtl_w && w == g_rtl_w && h == g_rtl_h && vka_frame() >= (uint64_t)from;
 }
 static int rtl_room(void) { int lim = VKA_ENV("DM_VK_RT_LOG_LINES", 400), n = atomic_load(&g_rtl_lines); while (n < lim) if (atomic_compare_exchange_weak(&g_rtl_lines, &n, n + 1)) return 1; return 0; }
 static uint64_t key_of(const prog_t *p, int st) { vka_progsh ps; return p && vka_prog_shaders(p, &ps) && ps.sh[st] ? ps.sh[st]->key : 0; }   // DM_VK_RT_LOG
