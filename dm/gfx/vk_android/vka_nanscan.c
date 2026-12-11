@@ -32,6 +32,7 @@ static VkPipeline g_pipe, g_pipe3, g_fetch; static VkPipelineLayout g_lay; stati
 static uint32_t g_pass; static uint64_t g_pvs[NKEY], g_pfs[NKEY]; static uint32_t g_pn, g_pdraws, g_d0;   // g_pdraws: draws of the game's pass so far, g_d0: the segment's first
 static uint64_t g_probe, g_from_frame; static uint32_t g_big; static int g_split, g_nsplit; static uint32_t g_step = 64, g_from, g_to = UINT32_MAX; static uint64_t g_only;
 static _Atomic int g_lines; static int g_maxl = 200;
+static uint64_t g_all; static _Atomic int g_all_lines;   // DM_VK_NANSCAN_ALL=<frame>: every scanned pass of that frame and the next is logged, NaN or not
 static uint32_t g_ts_gen = UINT32_MAX; static uint64_t g_ts_keys[NKEY], g_ts_last[NKEY]; static int g_ts_n; static _Atomic int g_ts_lines;   // DM_VK_TEX_STATS (replay thread)
 static struct { uint64_t fs; int bind, tid; } g_ts_seen[512]; static int g_ts_nseen;   // DM_VK_TEX_STATS: descriptions logged
 
@@ -48,6 +49,10 @@ int vka_nan_on(void) {
     if (v && bf > 0) { memcpy(&g_big, &bf, 4); VLOG("DM_VK_NANSCAN_BIG: texels above %g count as infinite", bf); }
     const char *ml = getenv("DM_VK_NANSCAN_LINES"); if (ml && atoi(ml) > 0) g_maxl = atoi(ml);   // the lines logged in all (default 200)
     const char *ff = getenv("DM_VK_NANSCAN_FROM"); if (v && ff) { g_from_frame = strtoull(ff, NULL, 10); VLOG("DM_VK_NANSCAN_FROM: scans from frame %llu", (unsigned long long)g_from_frame); }
+    // D2N, 2026-12-11 (Splatoon 3's black picture): DM_VK_NANSCAN_ALL=<frame> logs what every pass of frames <frame> and <frame>+1 left in each colour attachment
+    // (share of texels above 1/1024 and largest value per channel), NaN or not, so the pass where the picture becomes zero can be found. Scans start at that frame
+    const char *fa = getenv("DM_VK_NANSCAN_ALL"); if (v && fa && strtoull(fa, NULL, 10) > 0) { g_all = strtoull(fa, NULL, 10); if (g_from_frame < g_all) g_from_frame = g_all;
+        VLOG("DM_VK_NANSCAN_ALL: every pass of frames %llu-%llu logged with its attachments' values", (unsigned long long)g_all, (unsigned long long)g_all + 1); }
     return v;
 }
 // DM_VK_NANSCAN=2, after a draw: 1 = end the Vulkan pass now for a scan (the game's pass goes on)
@@ -265,6 +270,16 @@ static void report(void *arg) {
             VLOG("tex stats: frame %llu fragment %016llx binding %d texture ID %d serial %llu (format %#x %s level 0 layer %u): %llu texels; above 1/1024 x %.1f%% y %.1f%% z %.1f%% w %.1f%%; max x %g y %g z %g w %g; %u NaN + %u infinite",
                  (unsigned long long)c->frame, (unsigned long long)c->stats, c->bind, c->tid, (unsigned long long)c->serial, c->fmt, dims, c->layer, (unsigned long long)nt,
                  100.0 * r->nz[0] / (double)nt, 100.0 * r->nz[1] / (double)nt, 100.0 * r->nz[2] / (double)nt, 100.0 * r->nz[3] / (double)nt, mx[0], mx[1], mx[2], mx[3], r->nan, r->inf);
+            continue;
+        }
+        if (g_all && c->bind < 0 && c->frame >= g_all && c->frame <= g_all + 1 && atomic_fetch_add(&g_all_lines, 1) < 1500) {
+            uint64_t nt = (uint64_t)c->w * c->h; float mx[4]; memcpy(mx, r->mx, sizeof mx);
+            char keys[400] = ""; size_t o = 0;
+            for (uint32_t i = 0; i < c->nkeys && i < 3 && o < sizeof keys - 40; i++) o += (size_t)snprintf(keys + o, sizeof keys - o, " %016llx/%016llx", (unsigned long long)c->vs[i], (unsigned long long)c->fs[i]);
+            VLOG("pass values: frame %llu pass %u serial %llu (format %#x %ux%u level %u layer %u): above 1/1024 x %.1f%% y %.1f%% z %.1f%% w %.1f%%; max x %g y %g z %g w %g; %u NaN + %u infinite; draws %u-%u, vertex/fragment%s%s",
+                 (unsigned long long)c->frame, c->pass, (unsigned long long)c->serial, c->fmt, c->w, c->h, c->lv, c->layer,
+                 nt ? 100.0 * r->nz[0] / (double)nt : 0, nt ? 100.0 * r->nz[1] / (double)nt : 0, nt ? 100.0 * r->nz[2] / (double)nt : 0, nt ? 100.0 * r->nz[3] / (double)nt : 0,
+                 mx[0], mx[1], mx[2], mx[3], r->nan, r->inf, c->d0, c->ndraws, keys, c->nkeys > 3 ? " …" : "");
             continue;
         }
         if (!r->nan && !r->inf) continue;
