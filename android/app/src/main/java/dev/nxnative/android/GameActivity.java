@@ -642,12 +642,12 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         int ramLevel = lowRam ? 2 : Prefs.ramSaverLevel(this, id);   // 0 off, 1 RAM saver, 2 Strong (the host reads DM_VK_RAM_SAVER=2 for the finest two texture levels left out, a sixth of RAM for the texture cache, one background compile at a time)
         if (ramLevel > 0) { env.add("DM_MEM_FILEBACK=1"); env.add("DM_MEM_FILEBACK_KINDS=shader,texture"); env.add("DM_VK_RAM_SAVER=" + ramLevel); }   // Game settings › RAM saver: texture pools in a file in TMPDIR, the cache folder (vka_mem.c "File-backed pools"); lines of env.txt or the game's own come later and win
         // D2N, 2026-12-11 (Splatoon 3 in bring-up, a black picture on the Retroid Pocket 6): its full-screen quads (agl_common's vertex shaders) draw nothing, the final
-        // copy into the window texture included, while gsys / agl pfx full-screen triangles draw; deferring uniform updates or not changed nothing. Test builds write the
-        // SPIR-V of those vertex shaders and of the triangles' (DM_VK_SPV_DUMP, into the logs folder), clamp depth in every pipeline (DM_VK_FORCE_DEPTH_CLAMP: a quad
-        // whose depth Vulkan clips appears) and log the full-screen draws from frame 1800 with their depth convention (DM_VK_RT_LOG). Lines of the player's come later and win
+        // copy into the window texture included. Their SPIR-V (DM_VK_SPV_DUMP) places them with the matrix in rows 1-4 of their c3 uniform buffer, at 0x40c0a72000,
+        // which the game rewrites with inline updates between draws; the triangles that draw use no uniform. Test builds log those updates in order with the
+        // full-screen draws from frame 1800 (DM_VK_UB_LOG, DM_VK_RT_LOG) and the buffer's first 32 words as recorded (DM_VK_UB_PEEK). Lines of the player's win
         if ("0100C2500FC20000".equalsIgnoreCase(id) && UpdateCheck.appVersion(BuildConfig.VERSION_NAME) == null) {
-            env.add("DM_VK_SPV_DUMP=48c18ae612b2a45b,943ae4ab3bb25280,fbff4f9a76ae3ba9,89adb9ef481c1f8b,627481e7d91beef1,68df1e7eb23b78c7,e3204c952f246681,dd3d1e0ebf732428");
-            env.add("DM_VK_FORCE_DEPTH_CLAMP=1"); env.add("DM_VK_RT_LOG=1920x1080"); env.add("DM_VK_RT_LOG_FROM=1800"); env.add("DM_VK_RT_LOG_LINES=1500");
+            env.add("DM_VK_UB_LOG=40c0a72000"); env.add("DM_VK_UB_LOG_LINES=600"); env.add("DM_VK_UB_PEEK=48c18ae612b2a45b,943ae4ab3bb25280"); env.add("DM_VK_UB_PEEK_AT=0,16");
+            env.add("DM_VK_SB_PEEK_FROM=1800"); env.add("DM_VK_SB_PEEK_LINES=60"); env.add("DM_VK_RT_LOG=1920x1080"); env.add("DM_VK_RT_LOG_FROM=1800"); env.add("DM_VK_RT_LOG_LINES=1200");
         }
         String padMap = Prefs.padMap(this, id);   // Button mapping (Game settings, Settings): wins over the label swap's A/B for the buttons it names
         if (!padMap.isEmpty()) env.add("DM_PAD_MAP=" + padMap);

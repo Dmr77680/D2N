@@ -1045,6 +1045,20 @@ static void buf_fill(uint64_t dst, uint64_t n, uint32_t value) {
         vk.vkCmdFillBuffer(g_cb, b, o, k & ~3ull, value); dst += k; n -= k;
     }
 }
+// D2N, 2026-12-11: DM_VK_UB_LOG=<hex address> (read once): every inline uniform update (OP_UPDATE_UB) that writes the 256 bytes from that address logs its place
+// and first 24 words, in replay order with the draws (DM_VK_RT_LOG), from frame DM_VK_RT_LOG_FROM, at most DM_VK_UB_LOG_LINES (default 300): what a uniform buffer
+// holds when a draw reads it (Splatoon 3's agl quads, placed by the matrix in their c3 buffer)
+static void ub_log(const void *a) {
+    static int64_t at = -1, from; static int lim; static _Atomic int lines;
+    if (at < 0) { const char *e = getenv("DM_VK_UB_LOG"); at = e ? (int64_t)strtoull(e, NULL, 16) : 0; const char *f = getenv("DM_VK_RT_LOG_FROM"); from = f ? (int64_t)strtoull(f, NULL, 10) : 0;
+                  const char *l = getenv("DM_VK_UB_LOG_LINES"); lim = l ? atoi(l) : 300; }
+    if (!at) return;
+    uint64_t d, n; memcpy(&d, a, 8); memcpy(&n, (const uint8_t *)a + 8, 8);
+    if (d >= (uint64_t)at + 256 || d + n <= (uint64_t)at || vka_frame() < (uint64_t)from || atomic_fetch_add(&lines, 1) >= lim) return;
+    const uint8_t *data = (const uint8_t *)a + 16; char buf[600]; size_t o = 0;
+    for (uint64_t i = 0; i < n / 4 && i < 24 && o < sizeof buf - 24; i++) { uint32_t v; float f; memcpy(&v, data + 4 * i, 4); memcpy(&f, &v, 4); o += (size_t)snprintf(buf + o, sizeof buf - o, "%s%g", i ? (i % 4 ? " " : " | ") : "", f); }
+    VLOG("ub log: frame %llu update at +%#llx, %llu bytes: %s%s", (unsigned long long)vka_frame(), (unsigned long long)(d - (uint64_t)at), (unsigned long long)n, buf, n > 96 ? " …" : "");
+}
 static void buf_update(const void *data, uint64_t dst, uint64_t n) {   // inline data, in GPU order: through scratch memory
     vka_tex_gw_update(dst, n, data);
     vka_span s; if (!n || !vka_scratch(n, 16, &s)) return;
@@ -1959,7 +1973,7 @@ static int exec(const uint8_t *p, int depth) {   // 1: parked at a wait (g_pk ho
         case OP_RESET_COUNTER: { uint64_t t; memcpy(&t, a, 8); if (t == NVN_COUNTER_TYPE_SAMPLES_PASSED) oq_reset(); break; }
         case OP_CLEAR_BUF: mdx_write(); qdx_write(); if (g_cb) { const p_clear_buf *cb = a; vka_rw_pre(g_cb); buf_fill(cb->addr, cb->size, cb->value); vka_barrier(g_cb); vka_rw_point(g_cb, 'f', 0, cb->value, cb->addr); } break;
         case OP_COPY_B2B: mdx_write(); qdx_write(); if (g_cb) { uint64_t s_, d, n; memcpy(&s_, a, 8); memcpy(&d, (const uint8_t *)a + 8, 8); memcpy(&n, (const uint8_t *)a + 16, 8); vka_rw_pre(g_cb); buf_copy(s_, d, n); vka_barrier(g_cb); vka_rw_point(g_cb, 'c', 0, s_, d); } break;
-        case OP_UPDATE_UB: mdx_write(); qdx_write(); g_n_ub++; if (g_cb) { uint64_t d, n; memcpy(&d, a, 8); memcpy(&n, (const uint8_t *)a + 8, 8); if (!vka_rp_ub_defer(d, n, (const uint8_t *)a + 16)) { vka_rp_end(); vka_ub_flush(); /* the deferred ones first, in order */ vka_rw_pre(g_cb); buf_update((const uint8_t *)a + 16, d, n); vka_barrier(g_cb); vka_rw_point(g_cb, 'u', 0, n, d); } } break;
+        case OP_UPDATE_UB: mdx_write(); qdx_write(); g_n_ub++; ub_log(a); if (g_cb) { uint64_t d, n; memcpy(&d, a, 8); memcpy(&n, (const uint8_t *)a + 8, 8); if (!vka_rp_ub_defer(d, n, (const uint8_t *)a + 16)) { vka_rp_end(); vka_ub_flush(); /* the deferred ones first, in order */ vka_rw_pre(g_cb); buf_update((const uint8_t *)a + 16, d, n); vka_barrier(g_cb); vka_rw_point(g_cb, 'u', 0, n, d); } } break;
         case OP_SET_RT: S.rt = *(const p_set_rt *)a; S.has_rt = 1; break;
         case OP_SCISSOR: S.sc = *(const p_scissor *)a; S.has_sc = 1; break;
         case OP_COPY_STRIDE: { const p_copy_stride *cs = a; if (cs->image) S.copy_img_stride = cs->stride; else S.copy_stride = cs->stride; break; }
