@@ -417,6 +417,21 @@ static void prep_words(const dmsh_vk_entry *e, uint64_t key, uint32_t **w, size_
 }
 // A library module's words. With the mesh draws drawn through compute (V.memu, vka_memu.c), a pixel shader of per-primitive inputs is only ever drawn behind the generated
 // vertex shader: every module of it is made from its words with those inputs flat (vka_memu_fs_flat), so the variants and retypes made from them are too
+// D2N, 2026-12-11: DM_VK_SPV_DUMP=<hex key>[,…] (read once, up to 16 keys): the SPIR-V of those shaders' library modules, as given to the driver, is written once per
+// key and variant to <DM_VK_SPV_DUMP_DIR, default $HOME/logs>/spv-<key>-v<variant>.spv, to read what a shader computes (Splatoon 3's quads that draw nothing)
+static void spv_dump(uint64_t key, unsigned variant, const uint32_t *w, size_t nb) {
+    static int nk = -1; static uint64_t keys[16]; static uint32_t done[16];
+    if (nk < 0) { nk = 0; for (const char *q = getenv("DM_VK_SPV_DUMP"); q && *q && nk < 16;) { char *e; unsigned long long k = strtoull(q, &e, 16); if (e == q) break; keys[nk++] = k; q = *e ? e + 1 : e; } }
+    for (int i = 0; i < nk; i++) {
+        if (keys[i] != key || variant >= 32 || (done[i] >> variant & 1)) continue;
+        done[i] |= 1u << variant;
+        const char *d = getenv("DM_VK_SPV_DUMP_DIR"); char dir[512], path[640];
+        if (d && *d) snprintf(dir, sizeof dir, "%s", d); else { const char *h = getenv("HOME"); snprintf(dir, sizeof dir, "%s/logs", h ? h : "."); }
+        snprintf(path, sizeof path, "%s/spv-%016llx-v%u.spv", dir, (unsigned long long)key, variant);
+        FILE *f = fopen(path, "wb"); size_t put = f ? fwrite(w, 1, nb, f) : 0; if (f) fclose(f);
+        VLOG("spv dump: shader %016llx variant %u: %zu bytes to %s%s", (unsigned long long)key, variant, nb, path, put == nb ? "" : " (failed)");
+    }
+}
 static uint32_t *lib_words(const vka_shlib *L, const dmsh_vk_entry *e, const dmsh_vk_module *m, size_t *nb, char *err, size_t errn) {
     uint32_t *w = vka_shlib_spirv(L, m, nb, err, errn);
     if (w && V.memu && e && e->stage == DMSH_VK_STAGE_FS && (e->flags & DMSH_VK_F_MESH_PRIM)) {
@@ -431,6 +446,7 @@ static VkShaderModule spv_module_(const vka_shlib *L, const dmsh_vk_entry *e, co
     if (!w) { *why = err; return VK_NULL_HANDLE; }
     if (fcomp && vka_spv_fout_comps(w, nb / 4, fcomp)) memset(fcomp, 0xf, 8);   // a pixel shader's output components (the colour write mask: vka_draw.c)
     prep_words(e, key, &w, &nb);
+    spv_dump(key, m->variant, w, nb);
     VkShaderModuleCreateInfo ci = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = nb, .pCode = w};
     VkShaderModule mod = VK_NULL_HANDLE; VkResult r = vk.vkCreateShaderModule(V.dev, &ci, NULL, &mod);
     free(w);
