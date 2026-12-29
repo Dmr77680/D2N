@@ -17,12 +17,12 @@ import java.util.HashMap;
 import java.util.Map;
 
 /** D2N: the friends panel (home's dock): the player's friend code, requests to accept or decline, friends playing / online / offline with their unread
- *  messages, a tap to chat (Chat.java), a long press to remove, and a friend code to add */
+ *  messages, a tap to chat (Chat.java, while messages are on), a long press to remove, and a friend code to add */
 final class FriendsUi {
     private FriendsUi() {}
 
     static void show(Activity a) {
-        if (!Nextendo.signedIn(a)) { Toast.makeText(a, Tx.s(R.string.d2n_friends_sign_in), Toast.LENGTH_LONG).show(); return; }
+        if (!Rustendo.signedIn(a)) { Toast.makeText(a, Tx.s(R.string.d2n_friends_sign_in), Toast.LENGTH_LONG).show(); return; }
         int pad = Ui.dp(a, 20);
         LinearLayout list = new LinearLayout(a);
         list.setOrientation(LinearLayout.VERTICAL);
@@ -57,13 +57,13 @@ final class FriendsUi {
                 l = Friends.fetch(a);
                 Chat.publishFriends(a, l.friends);
                 unread = Chat.unread(a);
-            } catch (Nextendo.HttpError e) { err = e.code; } catch (Exception e) { err = -1; }
+            } catch (Rustendo.HttpError e) { err = e.code; } catch (Exception e) { err = -1; }
             final Friends.Lists fl = l; final int fe = err; final Map<Long, Integer> fu = unread;
             a.runOnUiThread(() -> {
                 if (!d.isShowing()) return;
                 if (fl == null) { message(a, list, Tx.s(fe == 401 || fe == 403 ? R.string.d2n_friends_sign_in : R.string.d2n_friends_failed)); return; }
                 list.removeAllViews();
-                String code = Nextendo.friendCode(a);
+                String code = Rustendo.friendCode(a);
                 if (!code.isEmpty()) Ui.add(list, Ui.small(a, Tx.s(R.string.d2n_my_code, code)), 0);
                 if (!fl.requests.isEmpty()) {
                     Ui.add(list, Ui.text(a, Tx.s(R.string.d2n_requests, fl.requests.size()), 14, R.color.bn_leaf, 700), 12);
@@ -101,13 +101,13 @@ final class FriendsUi {
         int p = Ui.dp(a, 10);
         row.setPadding(p, p, p, p);
         row.setBackground(Ui.round(Ui.col(a, R.color.bn_tint), Ui.dp(a, 12), 0, 0));
-        // The friend's Nextendo picture with the status dot at its corner
+        // The friend's Rustendo picture with the status dot at its corner
         android.widget.FrameLayout pic = new android.widget.FrameLayout(a);
         android.widget.ImageView img = new android.widget.ImageView(a);
         img.setImageResource(R.drawable.ic_friends);
         img.setBackground(Ui.round(Ui.col(a, R.color.bn_card), Ui.dp(a, 999), 0, 0));
         pic.addView(img, new android.widget.FrameLayout.LayoutParams(Ui.dp(a, 40), Ui.dp(a, 40)));
-        Avatars.into(a, f.pid, img);
+        Avatars.into(a, f, img);
         View dt = dot(a, f.status);
         android.widget.FrameLayout.LayoutParams dl = new android.widget.FrameLayout.LayoutParams(Ui.dp(a, 12), Ui.dp(a, 12), Gravity.END | Gravity.BOTTOM);
         dt.setLayoutParams(dl);
@@ -130,7 +130,7 @@ final class FriendsUi {
         row.setFocusable(true);
         row.setClickable(true);
         row.setContentDescription(f.name + ", " + st);
-        row.setOnClickListener(v -> Chat.open(a, f.pid, f.name, refresh));
+        if (Chat.ON) row.setOnClickListener(v -> Chat.open(a, f.pid, f.name, refresh));   // a tap opens the chat while messages are on (Chat.ON)
         row.setOnLongClickListener(v -> {
             new PadFocus.Builder(a).setTitle(f.name).setMessage(Tx.s(R.string.d2n_remove_ask, f.name))
                     .setPositiveButton(Tx.s(R.string.d2n_remove), (x, w) -> act(a, "remove", f.pid, refresh))
@@ -147,7 +147,7 @@ final class FriendsUi {
         img.setImageResource(R.drawable.ic_friends);
         LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(Ui.dp(a, 32), Ui.dp(a, 32)); il.setMarginEnd(Ui.dp(a, 10));
         row.addView(img, il);
-        Avatars.into(a, f.pid, img);
+        Avatars.into(a, f, img);
         row.addView(Ui.text(a, f.name, 15, R.color.bn_text, 600), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         row.addView(Ui.button(a, Tx.s(R.string.d2n_accept), Ui.Kind.PRIMARY, v -> act(a, "accept", f.pid, refresh)), Ui.wrap());
         LinearLayout.LayoutParams lp = Ui.wrap(); lp.setMarginStart(Ui.dp(a, 6));

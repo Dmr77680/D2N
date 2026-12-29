@@ -1,24 +1,24 @@
-// Banana-Den: online play on Nextendo Network (a community replacement for the console maker's servers), off unless DM_NEXTENDO=1.
+// D2N: online play on Rustendo Network (a community replacement for the console maker's servers, rustendo.network), off unless DM_RUSTENDO=1.
 // With it the host's socket, name resolution, nifm, account, friends and ssl takeovers (hle_net.c, hle_offline.c, hle_account.c, hle_friends.c) stop answering
 // "network unavailable" and answer through real sockets of the phone instead:
 //   - every socket is a host socket (always non-blocking on the host side), under a guest descriptor NX_FD_BASE.. (below select's 1024); eventfds are host eventfds,
 //     so Poll and Select see sockets and eventfds alike;
-//   - names follow Nextendo's emulator rules: nncs2-*.n.n.srv.nintendo.net -> the session's NAT host, every other name under the console maker's domains -> its server
-//     host, an IPv4 literal as it is, anything else -> the phone's DNS;
-//   - the network service account is the session's: its id from the Nextendo pid, its id token a JWT whose "nnex" claim carries the session's nx2 token
-//     (the only claim Nextendo reads), the nickname the Nextendo username;
-//   - the ssl built-in certificates are Nextendo's CA, which the game's own TLS (embedded OpenSSL of its gRPC channel) then trusts.
-// The session comes from the launcher (Nextendo.java): DM_NX_SESSION names a file of key=value lines (token, expires, pid, account, username, server, nat, ca),
-// read at start and again at each token load. The nx2 token is never logged.
-// Constants on the guest side are Horizon's (FreeBSD's): sockaddr with a length byte, SOL_SOCKET 0xffff, SO_* and MSG_* values, O_NONBLOCK 0x800; error codes are
-// the Linux numbers the bsd service and the game's C library use (EAGAIN 11, EINPROGRESS 115).
+//   - names follow Rustendo's routing (rustendo.network/docs/recomp): nncs2-*.n.n.srv.nintendo.net -> the session's NAT host, every other name under the console
+//     maker's domains -> its server host (a game's own hosts when the server names them), an IPv4 literal as it is, anything else -> the phone's DNS;
+//   - the network service account is the session's: its id the Rustendo pid (a Switch 1 title) or the account's baas_id (Mario Kart World), its id token the one
+//     the server signed (GET /api/game/id-token), as it is for a Switch 1 title and inside the "nnex" claim of the console-shaped token Mario Kart World sends;
+//     the nickname the Rustendo username;
+//   - the ssl built-in certificates are the server's CA, which the game's own TLS (embedded OpenSSL of its gRPC channel) then trusts; the ssl service's own TLS
+//     (hle_nxssl.c) checks the server's key against the session's pins (GET /api/tls-pins), else its chain against that CA.
+// The session comes from the launcher (Rustendo.java): DM_NX_SESSION names a file of key=value lines (token, expires, pid, account, username, server, nat, ca, pins,
+// country, and server.<title ID> / nat.<title ID>), read at start and again at each token load. The token is never logged.
 // Thanks to mkwmp by anarqz (GPL-3.0-or-later; native/probe/src/nextendo.c, npln.c, lobby_ca.c), whose rules, token claims, addrinfo layouts and certificate
 // answer for Mario Kart World these follow (android/NOTICE.md).
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
 
-int nx_on(void);                         // DM_NEXTENDO=1 (read once)
+int nx_on(void);                         // DM_RUSTENDO=1 (read once)
 int nx_have_session(void);               // a session with a token was read
 void nx_reload(void);                    // read DM_NX_SESSION again (each token load)
 
@@ -27,13 +27,14 @@ uint64_t nx_account_id(void);            // never 0 while a session is in hand
 const char *nx_username(void);           // "" without a session
 const char *nx_country(void);            // the account's country ("FR"), "" without one
 size_t nx_token(char *out, size_t cap);  // the id token (JWT); 0 without a session or when it does not fit
+size_t nx_pins(char *out, size_t cap);   // the game servers' key pins, comma-separated base64 SHA-256 of their SubjectPublicKeyInfo; "" (0) without any
 int nx_local_ip(uint8_t ip[4]);          // the phone's address on the default route; 1 when known
-const uint8_t *nx_ca(size_t *len);       // Nextendo's CA in DER; NULL without one
+const uint8_t *nx_ca(size_t *len);       // the server's CA in DER; NULL without one
 
 // ---- sockets: guest conventions in, guest conventions out (-1 and the error code set) ----
 int nx_is_fd(int fd);
 int nx_host_fd(int fd);                  // the phone's socket under a guest socket descriptor, -1 (hle_nxssl.c)
-void nx_redirect_name(char *out, size_t n);   // the last name sent to the Nextendo server, "" (a TLS server name when the game sets none)
+void nx_redirect_name(char *out, size_t n);   // the last name sent to the Rustendo server, "" (a TLS server name when the game sets none)
 int nx_socket(int family, int type, int protocol);
 int nx_bind(int s, const void *sa, unsigned n);
 int nx_connect(int s, const void *sa, unsigned n);

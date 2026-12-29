@@ -1494,20 +1494,23 @@
     <string name="home_moved_title">Updates are moving to a new lead maintainer</string>
     <string name="home_moved_body">The next D2N release is built and signed by the new maintainer from now on. It installs once as a new app and receives updates from there. Previous versions keep working. Follow the project page.</string>
     <string name="home_moved_open">Open project page</string>
-    <!-- Banana-Den: Nextendo Network (Nextendo.java) -->
-    <string name="nextendo_section">Nextendo</string>
-    <string name="nextendo_account">Nextendo account</string>
-    <string name="nextendo_not_signed_in">Not signed in: tap to sign in with your Nextendo account</string>
-    <string name="nextendo_signed_in_as">Signed in as %1$s</string>
-    <string name="nextendo_opening_browser">Opening Nextendo\'s sign-in page in your browser…</string>
-    <string name="nextendo_sign_out">Sign out</string>
-    <string name="nextendo_play_online">Play online on Nextendo</string>
-    <string name="nextendo_play_online_note">Mario Kart World\'s online modes use Nextendo Network. Off: the game stays offline. Online play needs version 1.9.0 of the game: Nextendo no longer accepts 1.8.0, which still works offline.</string>
+    <!-- D2N: Rustendo Network (Rustendo.java) -->
+    <string name="rustendo_section">Rustendo</string>
+    <string name="rustendo_account">Rustendo account</string>
+    <string name="rustendo_not_signed_in">Not signed in: tap to sign in with your Rustendo account</string>
+    <string name="rustendo_signed_in_as">Signed in as %1$s</string>
+    <string name="rustendo_opening_browser">Opening Rustendo\'s sign-in page in your browser…</string>
+    <string name="rustendo_sign_out">Sign out</string>
+    <string name="rustendo_server">Server</string>
+    <string name="rustendo_server_live">Rustendo Network</string>
+    <string name="rustendo_server_help">Leave it empty for Rustendo Network. A server you host yourself: its address, https://… (http:// only for one on this device). Each server keeps its own sign-in.</string>
+    <string name="rustendo_play_online">Play online on Rustendo</string>
+    <string name="rustendo_play_online_note">Online play uses Rustendo Network (rustendo.network/games lists the games it supports) and needs a confirmed e-mail address on your Rustendo account. Off: the games stay offline.</string>
     <!-- D2N -->
-    <string name="d2n_goal">Sign in to Nextendo in Settings, then race online. Help and news are on DEN\'s Discord.</string>
+    <string name="d2n_goal">Sign in to Rustendo in Settings, then race online. Help and news are on DEN\'s Discord.</string>
     <string name="d2n_discord">DEN Discord</string>
     <string name="d2n_discord_note">Help, bugs and news: support for D2N is there only</string>
-    <string name="d2n_nextendo">Nextendo</string>
+    <string name="d2n_rustendo">Rustendo</string>
     <string name="d2n_project">The D2N project</string>
     <string name="d2n_project_note">Its page: the goal, setup and credits (based on Banana Native)</string>
     <!-- D2N: friends and chat -->
@@ -1516,8 +1519,8 @@
     <string name="d2n_add_friend">Add a friend</string>
     <string name="d2n_close">Close</string>
     <string name="d2n_loading">Loading…</string>
-    <string name="d2n_friends_sign_in">Sign in to Nextendo in Settings to see your friends.</string>
-    <string name="d2n_friends_failed">Nextendo did not answer. Check your connection and try again.</string>
+    <string name="d2n_friends_sign_in">Sign in to Rustendo in Settings to see your friends.</string>
+    <string name="d2n_friends_failed">Rustendo did not answer. Check your connection and try again.</string>
     <string name="d2n_my_code">Your friend code: %1$s</string>
     <string name="d2n_requests">Friend requests (%1$d)</string>
     <string name="d2n_friends_count">Friends online: %1$d of %2$d</string>
@@ -1531,7 +1534,7 @@
     <string name="d2n_remove">Remove</string>
     <string name="d2n_accept">Accept</string>
     <string name="d2n_decline">Decline</string>
-    <string name="d2n_add_friend_help">Enter your friend\'s Nextendo friend code.</string>
+    <string name="d2n_add_friend_help">Enter your friend\'s Rustendo friend code.</string>
     <string name="d2n_send_request">Send the request</string>
     <string name="d2n_request_sent">Friend request sent.</string>
     <string name="d2n_code_unknown">No player has this friend code.</string>
@@ -1542,8 +1545,8 @@
     <string name="d2n_chat_send">Send</string>
     <string name="d2n_chat_error">The chat server did not answer.</string>
     <string name="d2n_chat_empty">No messages yet: say hello!</string>
-    <string name="d2n_players_online">%1$d players online in Mario Kart World on Nextendo</string>
-    <string name="d2n_players_online_mk8d">%1$d players online in Mario Kart 8 Deluxe on Nextendo</string>
+    <string name="d2n_players_online">%1$d players online in Mario Kart World on Rustendo</string>
+    <string name="d2n_players_online_mk8d">%1$d players online in Mario Kart 8 Deluxe on Rustendo</string>
     <string name="d2n_chat_sending">Sending…</string>
     <string name="d2n_chat_error_code">The chat server did not answer (%1$d).</string>
     <string name="d2n_chat_notif_channel">Friends\' messages</string>

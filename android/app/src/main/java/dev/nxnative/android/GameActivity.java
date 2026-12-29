@@ -97,7 +97,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        Nextendo.refreshAsync(this);   // Banana-Den: a fresh Nextendo session before the game signs in (a start from a frontend skips Home)
+        Rustendo.refreshAsync(this);   // D2N: a fresh Rustendo session before the game signs in (a start from a frontend skips Home)
         fitOrientation();
         setShowWhenLocked(true);
         setTurnScreenOn(true);
@@ -520,7 +520,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private final List<String> unknownNotes = new ArrayList<>();
     private List<String> advNotes = new ArrayList<>();   // the [adv] log lines: every override in effect and where it came from (AdvancedSettings.notes)
     private String shapeNote;   // Aspect ratio › Screen shape: the window it read and the shape passed, for the log
-    private String nextendoNote;   // D2N: Nextendo's state at launch (Nextendo.state), for the log
+    private String rustendoNote;   // D2N: Rustendo's state at launch (Rustendo.state), for the log
     private String clockNote;   // D2N: GPU at full speed and the overclock found (GpuClock), for the log
     private int readinessEnv;   // the lines the readiness check ran with (readinessHold), for the log
 
@@ -678,8 +678,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         String lang = GameLanguage.env(Prefs.gameLang(this, id), GameSettings.phoneTag());   // Game settings › Game language: the phone's by default (a DM_LANG line of the user's wins)
         if (lang != null) env.add(lang);
         env.addAll(Users.env(this));   // Settings › Users: the users the game's account calls list and its user selector offers (hle_account.c), and the one it starts with
-        env.addAll(Nextendo.env(this));   // Banana-Den: online on Nextendo when signed in (hle_nextendo.c reads the session file)
-        nextendoNote = "[nxlaunch] Nextendo: " + Nextendo.state(this);   // D2N, 2026-12-07: why online is on or off, for the log (MK8D's logs had no DM_NEXTENDO and no reason)
+        env.addAll(Rustendo.env(this));   // D2N: online on Rustendo when signed in (hle_rustendo.c reads the session file)
+        rustendoNote = "[nxlaunch] Rustendo: " + Rustendo.state(this);   // D2N, 2026-12-07: why online is on or off, for the log (MK8D's logs once had no online switch and no reason)
         return gpuNote;
     }
     private String readinessLine;
@@ -1044,7 +1044,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (resNote != null) Native.note(resNote);
             if (shapeNote != null) Native.note(shapeNote);
             if (clockNote != null) Native.note(clockNote);
-            if (nextendoNote != null) Native.note(nextendoNote);
+            if (rustendoNote != null) Native.note(rustendoNote);
             for (String n : advNotes) Native.note(n);
             if (sceneNote != null) Native.note(sceneNote);
             input = Native.hasInput();
@@ -1536,7 +1536,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     @Override protected void onResume() {
         super.onResume();
         GameReturn.homeInRecents(this, false);   // one card in Recents while the game shows: the game's (Home puts its own back when it shows)
-        Friends.presence(this, 2, Friends.MKW);   // D2N: playing Mario Kart World, for the friends lists on Nextendo
+        Friends.presence(this, 1, titleId());   // D2N: in this game, for the friends lists on Rustendo
         ChatNotify.start(this, true);   // D2N: friends' new messages, also on the game's screen
         resumedNow = true;   // also before the start: start() can come after the first onResume (the readiness check), and hostSetup() then starts the sensors
         if (!started) return;

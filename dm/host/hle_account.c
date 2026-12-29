@@ -7,7 +7,7 @@
 // Online accounts (network service account / Nintendo Account authorization / tokens) are out of scope and uniformly return RES_FAIL; the async context's completion event fires immediately.
 #include "hle.h"
 #include "front.h"
-#include "hle_nextendo.h"
+#include "hle_rustendo.h"
 
 typedef struct { uint64_t v[2]; } Uid;                 // nn::account::Uid, 16 bytes
 typedef struct { uint64_t v[3]; } UserHandle;          // nn::account::UserHandle, 24 bytes
@@ -150,15 +150,15 @@ HLE_FORCE_BIG("_ZN2nn7account11GetNicknameEPNS0_8NicknameERKNS0_3UidE", "user ni
 // ResultCancelledByUser (2124-0001). See "The network account check is cancelled offline" in docs/reference/services.md.
 HLE_FORCE_BIG("_ZN2nn7account36EnsureNetworkServiceAccountAvailableERKNS0_10UserHandleE", "offline network account check returns applet cancellation", Result, h_acc_EnsureNsa, const UserHandle *h) { if (nx_on() && nx_have_session()) return RES_OK; (void)h; return RES_ACC_CANCELLED; }
 HLE_FORCE_BIG("_ZN2nn7account26GetNetworkServiceAccountIdEPNS0_23NetworkServiceAccountIdERKNS0_10UserHandleE", "network service account, out of scope; cut", Result, h_acc_GetNsaId, void *id, const UserHandle *h) { if (nx_on() && nx_have_session()) { uint64_t a = nx_account_id(); if (id) memcpy(id, &a, 8); return RES_OK; } (void)id; (void)h; return RES_FAIL; }
-HLE_FORCE_BIG("_ZN2nn7account37LoadNetworkServiceAccountIdTokenCacheEPmPcmRKNS0_10UserHandleE", "network service account token, out of scope; cut", Result, h_acc_LoadTok, uint64_t *n, char *buf, uint64_t sz, const UserHandle *h) { if (nx_on()) { nx_reload(); size_t len = nx_token(buf, sz); if (len) { const char *dm_display_version(void); LOG("nextendo: account token, %u bytes (game version %s)", (unsigned)len, dm_display_version()); } else LOG("[RED] nextendo: no account token (no session, or the game's buffer of %u bytes is too small)", (unsigned)sz); if (n) *n = len; return len ? RES_OK : RES_FAIL; }
+HLE_FORCE_BIG("_ZN2nn7account37LoadNetworkServiceAccountIdTokenCacheEPmPcmRKNS0_10UserHandleE", "network service account token, out of scope; cut", Result, h_acc_LoadTok, uint64_t *n, char *buf, uint64_t sz, const UserHandle *h) { if (nx_on()) { nx_reload(); size_t len = nx_token(buf, sz); if (len) { const char *dm_display_version(void); LOG("rustendo: account token, %u bytes (game version %s)", (unsigned)len, dm_display_version()); } else LOG("[RED] rustendo: no account token (no session, or the game's buffer of %u bytes is too small)", (unsigned)sz); if (n) *n = len; return len ? RES_OK : RES_FAIL; }
     (void)buf; (void)sz; (void)h; if (n) *n = 0; return RES_FAIL;
 }
 HLE_FORCE("_ZN2nn7account40ShowLicenseRequirementsForNetworkServiceERKNS0_10UserHandleE", "online membership notice applet, out of scope; cut", Result, h_acc_ShowLic, const UserHandle *h) { (void)h; return RES_FAIL; }
 // The Nintendo Account's cached profile (birthday, country). Offline no Nintendo Account is linked, so loading fails and the game skips its getters (Big Brain Academy:
-// Brain vs. Brain, main+0xab8bc). On Nextendo, for a Switch 1 title, the profile is the account's as DEN gives it (acc.cpp GetNintendoAccountUserResourceCacheForApplication,
+// Brain vs. Brain, main+0xab8bc). On Rustendo, for a Switch 1 title, the profile is the account's as DEN gives it (acc.cpp GetNintendoAccountUserResourceCacheForApplication,
 // whose output buffer this is): NasUserBaseForApplication, 0x68 bytes, the birthday as a string at +0 and the country's two letters at +0x20. Mario Kart 8 Deluxe sends the
-// country online as the player's flag; without it the player raced with none. The country is the Nextendo account's (session line country=, GET /api/me)
-HLE_FORCE_BIG("_ZN2nn7account29LoadCachedNintendoAccountInfoEPNS0_25CachedNintendoAccountInfoERKNS0_10UserHandleEPvm", "cached Nintendo Account info: the Nextendo account's country, else none linked", Result, h_acc_LoadNaInfo,
+// country online as the player's flag; without it the player raced with none. The country is the Rustendo account's (session line country=, GET /api/me)
+HLE_FORCE_BIG("_ZN2nn7account29LoadCachedNintendoAccountInfoEPNS0_25CachedNintendoAccountInfoERKNS0_10UserHandleEPvm", "cached Nintendo Account info: the Rustendo account's country, else none linked", Result, h_acc_LoadNaInfo,
           void *info, const UserHandle *h, void *buf, uint64_t sz) {
     (void)h;
     if (!(DM_GAME_PROGRAM_ID >> 56 == 0x01) || !nx_on() || !nx_have_session() || !info) return RES_FAIL;
@@ -167,7 +167,7 @@ HLE_FORCE_BIG("_ZN2nn7account29LoadCachedNintendoAccountInfoEPNS0_25CachedNinten
     memcpy(b, "2000-01-01", 11);
     if (country[0]) { b[0x20] = (uint8_t)country[0]; b[0x21] = (uint8_t)country[1]; }
     if (buf && sz) memset(buf, 0, (size_t)sz);
-    static int logged; if (!logged++) LOG("nextendo: cached account info for the flag: country %s (the Nextendo account's, as DEN)", country[0] ? country : "none set on the account");
+    static int logged; if (!logged++) LOG("rustendo: cached account info for the flag: country %s (the Rustendo account's)", country[0] ? country : "none set on the account");
     return RES_OK;
 }
 

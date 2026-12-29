@@ -1,13 +1,14 @@
-// D2N: the console's ssl service (nn::ssl) for games online on Nextendo Network, Android only (hle_net.c calls in here when nx_on()).
+// D2N: the console's ssl service (nn::ssl) for games online on Rustendo Network, Android only (hle_net.c calls in here when nx_on()).
 // Mario Kart World never needed it: its gRPC channel carries its own OpenSSL. Mario Kart 8 Deluxe (NEX, SDK 4) asks the system's ssl service instead: on 2026-12-07 its first
-// TLS connection to Nextendo (g2b309e01-lp1.s.n.srv.nintendo.net, port 443) was opened and closed with 0 bytes sent, because every nn::ssl call failed (hle_net.c SSF).
+// TLS connection to the game server (g2b309e01-lp1.s.n.srv.nintendo.net, port 443) was opened and closed with 0 bytes sent, because every nn::ssl call failed (hle_net.c SSF).
 // Here a Connection is a TLS client of mbedTLS (dm/third_party/mbedtls, Apache-2.0) over the phone's socket under the game's descriptor (nx_host_fd, duplicated so the
-// game's own close does not end it). As DEN (Eden's ssl service, src/core/hle/service/ssl, GPL-2.0-or-later) does for a connection redirected to Nextendo: the server name
-// the game gave, else the name the rules last redirected (nx_redirect_name), ALPN http/1.1, and no certificate verification (Nextendo's certificate is not one the console
-// would trust; the session's CA is Nextendo's own). Game objects (nn::ssl::Context / Connection) are only keys: the host keeps its state in a table by their address.
+// game's own close does not end it): the server name the game gave, else the name the rules last redirected (nx_redirect_name; the server routes on it), ALPN
+// http/1.1. The server is checked as Rustendo asks (rustendo.network/docs/recomp, TLS pinning): its key against the session's pins (GET /api/tls-pins: base64
+// SHA-256 of the leaf certificate's SubjectPublicKeyInfo), else, for a server that publishes none, its chain against the session's CA; a server that passes
+// neither is refused. Game objects (nn::ssl::Context / Connection) are only keys: the host keeps its state in a table by their address.
 // Results are the ssl service's (module 123): 204 would block, 205 timeout; a failure with no closer code is 999 as DEN's (ResultInternalError, made up).
 #include "hle.h"
-#include "hle_nextendo.h"
+#include "hle_rustendo.h"
 #include "hle_nxssl.h"
 #include "nex_trace.h"
 #include <string.h>
@@ -24,6 +25,10 @@
 #include "mbedtls/entropy.h"
 #include "mbedtls/error.h"
 #include "mbedtls/net_sockets.h"   // (its error codes only)
+#include "mbedtls/base64.h"
+#include "mbedtls/pk.h"
+#include "mbedtls/sha256.h"
+#include "mbedtls/x509_crt.h"
 #include "psa/crypto.h"
 
 #define SSL_RES(d) ((uint32_t)(123u | ((uint32_t)(d) << 9)))
@@ -36,7 +41,7 @@ enum { CN_MAX = 64 };
 
 typedef struct {
     uintptr_t self;               // the game's nn::ssl::Connection, 0: free slot
-    int guest_fd, fd, io_mode, done, verify;
+    int guest_fd, fd, io_mode, done, verify, refused;   // refused: the server failed the key check (peer_trusted); the connection stays unusable
     uint32_t last;                // GetLastError's result
     uint64_t id, sent, rcvd;
     char host[256];
@@ -58,7 +63,7 @@ static const char *g_alpn[] = {"http/1.1", NULL};
 static void say_err(const char *what, int ret) {
     static _Atomic int n; if (atomic_fetch_add(&n, 1) >= 200) return;
     char b[160]; mbedtls_strerror(ret, b, sizeof b);
-    LOG("nextendo: ssl %s failed: -0x%04x %s", what, (unsigned)-ret, b);
+    LOG("rustendo: ssl %s failed: -0x%04x %s", what, (unsigned)-ret, b);
 }
 static int ready(void) {   // the TLS client configuration, once
     pthread_mutex_lock(&g_mu);
@@ -71,12 +76,12 @@ static int ready(void) {   // the TLS client configuration, once
         if (!r) r = mbedtls_ssl_config_defaults(&g_conf, MBEDTLS_SSL_IS_CLIENT, MBEDTLS_SSL_TRANSPORT_STREAM, MBEDTLS_SSL_PRESET_DEFAULT);
         if (!r) {
             mbedtls_ssl_conf_rng(&g_conf, mbedtls_ctr_drbg_random, &g_drbg);
-            mbedtls_ssl_conf_authmode(&g_conf, MBEDTLS_SSL_VERIFY_NONE);   // as DEN for a Nextendo redirect
+            mbedtls_ssl_conf_authmode(&g_conf, MBEDTLS_SSL_VERIFY_NONE);   // the chain is not checked by mbedTLS: peer_trusted checks the key after the handshake
             mbedtls_ssl_conf_alpn_protocols(&g_conf, g_alpn);
             g_ready = 1;
         }
         if (r) say_err("setup", r);
-        LOG("nextendo: ssl service %s (mbedTLS %s, PSA %d)", g_ready ? "ready" : "NOT ready", MBEDTLS_VERSION_STRING, (int)ps);
+        LOG("rustendo: ssl service %s (mbedTLS %s, PSA %d)", g_ready ? "ready" : "NOT ready", MBEDTLS_VERSION_STRING, (int)ps);
     }
     int ok = g_ready;
     pthread_mutex_unlock(&g_mu);
@@ -123,14 +128,14 @@ static void http_note(cn_t *c, const unsigned char *b, size_t n, int out) {
                 v[j] = 0; e += (size_t)snprintf(extra + e, sizeof extra - e, "; %s", v); if (e >= sizeof extra) break;
             }
         }
-        LOG("nextendo: ssl %llu %s %s%s", (unsigned long long)c->id, out ? "request" : "reply", line, extra);
+        LOG("rustendo: ssl %llu %s %s%s", (unsigned long long)c->id, out ? "request" : "reply", line, extra);
     }
 }
 static void trace(cn_t *c, const char *what, long r) {   // the first online runs: each I/O call and what it gave (the game's HTTP / WebSocket client is not known yet)
-    static _Atomic int said; if (atomic_fetch_add(&said, 1) < 120) LOG("nextendo: ssl %llu %s -> %ld%s", (unsigned long long)c->id, what, r, r < 0 && c->last == R_WOULDBLOCK ? " (would block)" : r < 0 && c->last == R_TIMEOUT ? " (timeout)" : "");
+    static _Atomic int said; if (atomic_fetch_add(&said, 1) < 120) LOG("rustendo: ssl %llu %s -> %ld%s", (unsigned long long)c->id, what, r, r < 0 && c->last == R_WOULDBLOCK ? " (would block)" : r < 0 && c->last == R_TIMEOUT ? " (timeout)" : "");
 }
-// The NEX calls and answers that go through a connection (nex_trace.h), up to 600 lines a run: they say which call Nextendo refused, and with what
-static void nex_say(const char *line) { LOG("nextendo: %s", line); }
+// The NEX calls and answers that go through a connection (nex_trace.h), up to 600 lines a run: they say which call the server refused, and with what
+static void nex_say(const char *line) { LOG("rustendo: %s", line); }
 static int g_nex_budget = 600;
 static void nex_note(cn_t *c, const void *b, size_t n, int out) { if (n && g_nex_budget > 0) nex_feed(&c->nex[out], (const unsigned char *)b, n, out, nex_say, &g_nex_budget); }
 static int want(int r) { return r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE || r == MBEDTLS_ERR_SSL_ASYNC_IN_PROGRESS || r == MBEDTLS_ERR_SSL_CRYPTO_IN_PROGRESS || r == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET; }
@@ -148,14 +153,14 @@ uint32_t nxs_cn_create(void *self, void *ctx) {
     if (!c) for (int i = 0; i < CN_MAX && !c; i++) if (!g_cn[i].self) c = &g_cn[i];
     if (c) { memset(c, 0, sizeof *c); c->self = (uintptr_t)self; c->fd = -1; c->guest_fd = -1; c->io_mode = IO_BLOCKING; c->id = g_next_id++; }
     pthread_mutex_unlock(&g_mu);
-    if (!c) { LOG("[RED] nextendo: ssl connection table full (%d)", CN_MAX); return R_INTERNAL; }
+    if (!c) { LOG("[RED] rustendo: ssl connection table full (%d)", CN_MAX); return R_INTERNAL; }
     return RES_OK;
 }
 uint32_t nxs_cn_destroy(void *self) {
     pthread_mutex_lock(&g_mu);
     cn_t *c = find(self);
     if (c) {
-        static _Atomic int n; if (atomic_fetch_add(&n, 1) < 100) LOG("nextendo: ssl connection %llu closed (%s): %llu bytes sent, %llu received", (unsigned long long)c->id, c->host[0] ? c->host : "?", (unsigned long long)c->sent, (unsigned long long)c->rcvd);
+        static _Atomic int n; if (atomic_fetch_add(&n, 1) < 100) LOG("rustendo: ssl connection %llu closed (%s): %llu bytes sent, %llu received", (unsigned long long)c->id, c->host[0] ? c->host : "?", (unsigned long long)c->sent, (unsigned long long)c->rcvd);
         if (c->ssl_up) { if (c->done) mbedtls_ssl_close_notify(&c->ssl); mbedtls_ssl_free(&c->ssl); }
         if (c->fd >= 0) close(c->fd);
         nex_free(&c->nex[0]); nex_free(&c->nex[1]);
@@ -167,7 +172,7 @@ uint32_t nxs_cn_destroy(void *self) {
 uint32_t nxs_cn_set_socket(void *self, int s) {
     cn_t *c = get(self); if (!c) return R_INTERNAL;
     int h = nx_host_fd(s);
-    if (h < 0) { LOG("[RED] nextendo: ssl SetSocketDescriptor %d: not a socket of the phone", s); c->last = R_NOSOCKET; return R_NOSOCKET; }
+    if (h < 0) { LOG("[RED] rustendo: ssl SetSocketDescriptor %d: not a socket of the phone", s); c->last = R_NOSOCKET; return R_NOSOCKET; }
     if (c->fd >= 0) close(c->fd);
     c->fd = dup(h); c->guest_fd = s;   // the service's own copy, as Horizon's ssl takes its own: the game may close its descriptor
     return c->fd >= 0 ? RES_OK : R_INTERNAL;
@@ -180,7 +185,7 @@ uint32_t nxs_cn_set_host(void *self, const char *h, unsigned n) {
     return RES_OK;
 }
 uint32_t nxs_cn_set_iomode(void *self, int m) { cn_t *c = get(self); if (!c) return R_INTERNAL; c->io_mode = m == IO_NONBLOCKING ? IO_NONBLOCKING : IO_BLOCKING; return RES_OK; }
-uint32_t nxs_cn_set_verify(void *self, int v) { cn_t *c = get(self); if (!c) return R_INTERNAL; c->verify = v; return RES_OK; }   // kept for logs: Nextendo is not verified
+uint32_t nxs_cn_set_verify(void *self, int v) { cn_t *c = get(self); if (!c) return R_INTERNAL; c->verify = v; return RES_OK; }   // kept for logs: the server is checked by its key (peer_trusted)
 uint32_t nxs_cn_ok(void *self) { return get(self) ? RES_OK : R_INTERNAL; }   // the settings this service takes and does not need (session cache, renegotiation, options)
 uint32_t nxs_cn_id(void *self, uint64_t *out) { cn_t *c = get(self); if (out) *out = c ? c->id : 0; return c ? RES_OK : R_INTERNAL; }
 
@@ -199,8 +204,47 @@ static int setup_ssl(cn_t *c) {
     c->ssl_up = 1;
     return 0;
 }
+// The server's key against the session's pins, else its certificate chain against the session's CA (the head comment); 1 when it passes. A key the session does not
+// know reads the session again once: the launcher fetches the pins with each session, so a replaced server certificate needs no new build
+static int pin_known(const char *pins, const char *pin) {
+    size_t k = strlen(pin);
+    for (const char *p = pins; *p;) {
+        const char *e = strchr(p, ','); size_t n = e ? (size_t)(e - p) : strlen(p);
+        if (n == k && !memcmp(p, pin, k)) return 1;
+        p += n + (e != NULL);
+    }
+    return 0;
+}
+static int peer_trusted(cn_t *c) {
+    const mbedtls_x509_crt *peer = mbedtls_ssl_get_peer_cert(&c->ssl);
+    if (!peer) { LOG("[RED] rustendo: ssl connection to %s: the server sent no certificate: refused", c->host); return 0; }
+    char pins[600];
+    if (nx_pins(pins, sizeof pins)) {
+        unsigned char der[2048], h[32], pin[64]; size_t pl = 0;
+        int n = mbedtls_pk_write_pubkey_der(&peer->pk, der, sizeof der);   // written at the end of the buffer
+        if (n <= 0) { say_err("reading the server's key", n); return 0; }
+        if (mbedtls_sha256(der + sizeof der - (size_t)n, (size_t)n, h, 0) || mbedtls_base64_encode(pin, sizeof pin, &pl, h, sizeof h)) return 0;
+        pin[pl] = 0;
+        if (pin_known(pins, (const char *)pin)) return 1;
+        nx_reload();
+        if (nx_pins(pins, sizeof pins) && pin_known(pins, (const char *)pin)) return 1;
+        LOG("[RED] rustendo: ssl connection to %s: the server's key (pin %s) is not one Rustendo published: refused (open the launcher again to refresh the session)",
+            c->host[0] ? c->host : "(no name)", (const char *)pin);
+        return 0;
+    }
+    size_t cal = 0; const uint8_t *ca = nx_ca(&cal);
+    if (!ca) { LOG("[RED] rustendo: ssl connection to %s: the session has no key pins and no CA: refused", c->host[0] ? c->host : "(no name)"); return 0; }
+    mbedtls_x509_crt chain; mbedtls_x509_crt_init(&chain);
+    uint32_t flags = 0;
+    int r = mbedtls_x509_crt_parse_der(&chain, ca, cal);
+    if (!r) r = mbedtls_x509_crt_verify((mbedtls_x509_crt *)peer, &chain, NULL, c->host[0] ? c->host : NULL, &flags, NULL, NULL);
+    mbedtls_x509_crt_free(&chain);
+    if (r) { LOG("[RED] rustendo: ssl connection to %s: the certificate does not chain to the server's CA (flags 0x%x): refused", c->host[0] ? c->host : "(no name)", (unsigned)flags); return 0; }
+    return 1;
+}
 uint32_t nxs_cn_handshake(void *self) {
     cn_t *c = get(self); if (!c) return R_INTERNAL;
+    if (c->refused) { c->last = R_INTERNAL; return R_INTERNAL; }
     if (c->fd < 0) { c->last = R_NOSOCKET; return R_NOSOCKET; }
     if (c->done) return RES_OK;
     if (setup_ssl(c)) { c->last = R_INTERNAL; return R_INTERNAL; }
@@ -209,13 +253,14 @@ uint32_t nxs_cn_handshake(void *self) {
         r = mbedtls_ssl_handshake(&c->ssl);
         if (!r || !want(r)) break;
         if (c->io_mode == IO_NONBLOCKING) { c->last = R_WOULDBLOCK; return R_WOULDBLOCK; }
-        if (!wait_io(c, r, 100) && (waited += 100) >= 30000) { c->last = R_TIMEOUT; LOG("nextendo: ssl handshake with %s timed out", c->host); return R_TIMEOUT; }
+        if (!wait_io(c, r, 100) && (waited += 100) >= 30000) { c->last = R_TIMEOUT; LOG("rustendo: ssl handshake with %s timed out", c->host); return R_TIMEOUT; }
     }
     static _Atomic int n;
     if (r) { say_err("handshake", r); c->last = R_INTERNAL; return R_INTERNAL; }
+    if (!peer_trusted(c)) { c->refused = 1; c->last = R_INTERNAL; return R_INTERNAL; }
     c->done = 1;
     if (atomic_fetch_add(&n, 1) < 100) { const char *al = mbedtls_ssl_get_alpn_protocol(&c->ssl);
-        LOG("nextendo: ssl connection %llu to %s: %s, %s%s%s", (unsigned long long)c->id, c->host[0] ? c->host : "(no name)", mbedtls_ssl_get_version(&c->ssl), mbedtls_ssl_get_ciphersuite(&c->ssl), al ? ", ALPN " : "", al ? al : ""); }
+        LOG("rustendo: ssl connection %llu to %s: %s, %s%s%s", (unsigned long long)c->id, c->host[0] ? c->host : "(no name)", mbedtls_ssl_get_version(&c->ssl), mbedtls_ssl_get_ciphersuite(&c->ssl), al ? ", ALPN " : "", al ? al : ""); }
     return RES_OK;
 }
 // Read / Write: the count, 0 at the end of the stream, or -1 with GetLastError's result (would block in non-blocking mode). Peek leaves what it returns for the next Read
@@ -287,7 +332,7 @@ uint32_t nxs_cn_poll(void *self, uint32_t *out, const uint32_t *in, unsigned ms)
 uint32_t nxs_cn_last_error(void *self, uint32_t *out) { cn_t *c = get(self); if (out) *out = c ? c->last : R_INTERNAL; return RES_OK; }
 uint32_t nxs_cn_verify_error(void *self, uint32_t *out) { (void)self; if (out) *out = RES_OK; return RES_OK; }   // nothing is verified (see the top)
 
-#else   // not Linux: Nextendo is an Android feature of D2N
+#else   // not Linux: Rustendo is an Android feature of D2N
 uint32_t nxs_ctx_create(void *self) { (void)self; return RES_FAIL; }
 uint32_t nxs_ctx_destroy(void *self) { (void)self; return RES_OK; }
 uint32_t nxs_cn_create(void *self, void *ctx) { (void)self; (void)ctx; return RES_FAIL; }

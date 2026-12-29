@@ -1427,15 +1427,15 @@
     <string name="home_moved_title">Aktualizacje przechodzą do nowego głównego opiekuna</string>
     <string name="home_moved_body">Następne wydanie D2N będzie odtąd budowane i podpisywane przez nowego opiekuna. Instaluje się jednorazowo jako nowa aplikacja i tam będzie dostawać aktualizacje. Poprzednie wersje nadal działają. Śledź stronę projektu.</string>
     <string name="home_moved_open">Otwórz stronę projektu</string>
-    <!-- D2N / Nextendo -->
-    <string name="nextendo_account">Konto Nextendo</string>
-    <string name="nextendo_not_signed_in">Niezalogowano: dotknij, aby zalogować się kontem Nextendo</string>
-    <string name="nextendo_signed_in_as">Zalogowano jako %1$s</string>
-    <string name="nextendo_opening_browser">Otwieranie strony logowania Nextendo w przeglądarce…</string>
-    <string name="nextendo_sign_out">Wyloguj</string>
-    <string name="nextendo_play_online">Graj online w Nextendo</string>
-    <string name="nextendo_play_online_note">Tryby online Mario Kart World korzystają z Nextendo Network. Wyłączone: gra pozostaje offline. Gra online wymaga wersji 1.9.0 gry: Nextendo nie przyjmuje już wersji 1.8.0, która nadal działa offline.</string>
-    <string name="d2n_goal">Zaloguj się do Nextendo w Ustawieniach, a potem ścigaj się online. Pomoc i nowości są na Discordzie DEN.</string>
+    <!-- D2N / Rustendo -->
+    <string name="rustendo_account">Konto Rustendo</string>
+    <string name="rustendo_not_signed_in">Niezalogowano: dotknij, aby zalogować się kontem Rustendo</string>
+    <string name="rustendo_signed_in_as">Zalogowano jako %1$s</string>
+    <string name="rustendo_opening_browser">Otwieranie strony logowania Rustendo w przeglądarce…</string>
+    <string name="rustendo_sign_out">Wyloguj</string>
+    <string name="rustendo_play_online">Graj online w Rustendo</string>
+    <string name="rustendo_play_online_note">Gra online korzysta z Rustendo Network (rustendo.network/games podaje obsługiwane gry) i wymaga potwierdzonego adresu e-mail na koncie Rustendo. Wyłączone: gry pozostają offline.</string>
+    <string name="d2n_goal">Zaloguj się do Rustendo w Ustawieniach, a potem ścigaj się online. Pomoc i nowości są na Discordzie DEN.</string>
     <string name="d2n_discord">Discord DEN</string>
     <string name="d2n_discord_note">Pomoc, błędy i nowości: wsparcie D2N jest tylko tam</string>
     <string name="d2n_project">Projekt D2N</string>

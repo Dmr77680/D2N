@@ -1411,15 +1411,15 @@
     <string name="home_moved_title">Güncellemeler yeni bir baş bakımcıya geçiyor</string>
     <string name="home_moved_body">D2N’in bir sonraki sürümü bundan sonra yeni bakımcı tarafından derlenip imzalanacak. Bir kez yeni uygulama olarak kurulur ve güncellemeleri oradan almaya devam eder. Önceki sürümler çalışmaya devam eder. Proje sayfasını takip edin.</string>
     <string name="home_moved_open">Proje sayfasını aç</string>
-    <!-- D2N / Nextendo -->
-    <string name="nextendo_account">Nextendo hesabı</string>
-    <string name="nextendo_not_signed_in">Giriş yapılmadı: Nextendo hesabınla giriş yapmak için dokun</string>
-    <string name="nextendo_signed_in_as">%1$s olarak giriş yapıldı</string>
-    <string name="nextendo_opening_browser">Nextendo giriş sayfası tarayıcında açılıyor…</string>
-    <string name="nextendo_sign_out">Çıkış yap</string>
-    <string name="nextendo_play_online">Nextendo\'da çevrimiçi oyna</string>
-    <string name="nextendo_play_online_note">Mario Kart World\'ün çevrimiçi modları Nextendo Network\'ü kullanır. Kapalı: oyun çevrimdışı kalır. Çevrimiçi oyun, oyunun 1.9.0 sürümünü gerektirir: Nextendo artık 1.8.0\'ı kabul etmiyor; 1.8.0 çevrimdışı çalışmaya devam ediyor.</string>
-    <string name="d2n_goal">Ayarlar\'dan Nextendo\'ya giriş yap, sonra çevrimiçi yarış. Yardım ve haberler DEN\'in Discord\'unda.</string>
+    <!-- D2N / Rustendo -->
+    <string name="rustendo_account">Rustendo hesabı</string>
+    <string name="rustendo_not_signed_in">Giriş yapılmadı: Rustendo hesabınla giriş yapmak için dokun</string>
+    <string name="rustendo_signed_in_as">%1$s olarak giriş yapıldı</string>
+    <string name="rustendo_opening_browser">Rustendo giriş sayfası tarayıcında açılıyor…</string>
+    <string name="rustendo_sign_out">Çıkış yap</string>
+    <string name="rustendo_play_online">Rustendo\'da çevrimiçi oyna</string>
+    <string name="rustendo_play_online_note">Çevrimiçi oyun Rustendo Network\'ü kullanır (desteklenen oyunlar rustendo.network/games adresinde listelenir) ve Rustendo hesabında onaylanmış bir e-posta adresi gerektirir. Kapalı: oyunlar çevrimdışı kalır.</string>
+    <string name="d2n_goal">Ayarlar\'dan Rustendo\'ya giriş yap, sonra çevrimiçi yarış. Yardım ve haberler DEN\'in Discord\'unda.</string>
     <string name="d2n_discord">DEN Discord</string>
     <string name="d2n_discord_note">Yardım, hatalar ve haberler: D2N desteği yalnızca orada</string>
     <string name="d2n_project">D2N projesi</string>

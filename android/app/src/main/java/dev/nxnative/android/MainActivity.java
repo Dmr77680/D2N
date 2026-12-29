@@ -383,9 +383,9 @@ public final class MainActivity extends Activity {
     private String poppedLine(long n) { return "Bananas Popped: " + java.text.NumberFormat.getIntegerInstance().format(n); }
 
     /** The player wiki (its pages are written and kept up to date on the project's site, so the app links to it and keeps no copy) */
-    static final String WIKI_URL = "https://github.com/Dmr77680/D2N";   // D2N: the project's page (its README: the goal, setup, Nextendo)
+    static final String WIKI_URL = "https://github.com/Dmr77680/D2N";   // D2N: the project's page (its README: the goal, setup, Rustendo)
     static final String DISCORD_URL = "https://discord.gg/HDtjKcE8SY";   // D2N: support is on DEN's Discord only
-    static final String NEXTENDO_URL = "https://nextendo.network";
+    static final String RUSTENDO_URL = Rustendo.LIVE;
 
     // ---- Home: the games as one row of artwork tiles, a dock of round buttons under it, and under the dock what is selected (as the console's home screen) ----
 
@@ -424,7 +424,7 @@ public final class MainActivity extends Activity {
         top.addView(dock(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
         content.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
         if (!BuildConfig.NX_MOVED_TO.isEmpty()) Ui.add(content, movedCard(), 8);   // the project's hand-over: never dismissed, in every language
-        Ui.add(content, d2nCard(), 8);   // D2N: what the app is for, Nextendo and the Discord
+        Ui.add(content, d2nCard(), 8);   // D2N: what the app is for, Rustendo and the Discord
         accessCard = accessCard();
         Ui.add(content, accessCard, 8);
         Ondevice.attach(this);   // a game being prepared: its tile carries the ring, the card is only in the job's sheet (never added to Home)
@@ -646,8 +646,8 @@ public final class MainActivity extends Activity {
     private final Runnable onlinePoll = new Runnable() {
         @Override public void run() {
             new Thread(() -> {
-                int n = Friends.mkwOnline();
-                int m = carriesMk8d() ? Friends.online(Friends.MK8D) : -1;   // only in an APK that has Mario Kart 8 Deluxe's host (the test builds)
+                int n = Friends.mkwOnline(MainActivity.this);
+                int m = carriesMk8d() ? Friends.online(MainActivity.this, Friends.MK8D) : -1;   // only in an APK that has Mario Kart 8 Deluxe's host (the test builds)
                 runOnUiThread(() -> {
                     if (onlineLine == null) return;
                     String t = (n >= 0 ? Tx.s(R.string.d2n_players_online, n) : "") + (n >= 0 && m >= 0 ? "\n" : "") + (m >= 0 ? Tx.s(R.string.d2n_players_online_mk8d, m) : "");
@@ -659,16 +659,16 @@ public final class MainActivity extends Activity {
         }
     };
 
-    /** D2N: the players online, how to play online, with Nextendo and DEN's Discord a tap away (no title: D2N runs more than one game now) */
+    /** D2N: the players online, how to play online, with Rustendo and DEN's Discord a tap away (no title: D2N runs more than one game now) */
     private View d2nCard() {
         LinearLayout c = Ui.card(this);
-        onlineLine = Ui.add(c, Ui.text(this, "", 14, R.color.bn_leaf, 700), 2);   // players in the game on Nextendo now, every 30 s while Home shows
+        onlineLine = Ui.add(c, Ui.text(this, "", 14, R.color.bn_leaf, 700), 2);   // players in the game on Rustendo now, every 30 s while Home shows
         onlineLine.setVisibility(View.GONE);
         Ui.add(c, Ui.body(this, Tx.s(R.string.d2n_goal)), 4);
         LinearLayout b = Ui.row(this);
         b.addView(Ui.button(this, Tx.s(R.string.d2n_discord), Ui.Kind.PRIMARY, v -> openLink(DISCORD_URL)), Ui.wrap());
         LinearLayout.LayoutParams nl = Ui.wrap(); nl.setMarginStart(dp(8));
-        b.addView(Ui.button(this, Tx.s(R.string.d2n_nextendo), Ui.Kind.TONAL, v -> openLink(NEXTENDO_URL)), nl);
+        b.addView(Ui.button(this, Tx.s(R.string.d2n_rustendo), Ui.Kind.TONAL, v -> openLink(RUSTENDO_URL)), nl);
         Ui.add(c, b, 10, Ui.wrap());
         return c;
     }
@@ -690,6 +690,28 @@ public final class MainActivity extends Activity {
         Ui.add(c, Ui.body(this, Tx.s(R.string.home_needed_to_read_a_dump)), 4);
         Ui.add(c, Ui.button(this, Tx.s(R.string.home_allow), Ui.Kind.PRIMARY, v -> openAccessSettings()), 14, Ui.wrap());
         return c;
+    }
+
+    /** D2N: the Rustendo server's address (empty: Rustendo Network); a refused address says why and keeps the current server */
+    private void askRustendoServer() {
+        android.widget.EditText in = new android.widget.EditText(this);
+        in.setSingleLine(true);
+        in.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        in.setHint(Rustendo.LIVE);
+        if (Rustendo.customServer(this)) in.setText(Rustendo.server(this));
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        box.addView(Ui.small(this, Tx.s(R.string.rustendo_server_help)));
+        box.addView(in);
+        new PadFocus.Builder(this).setTitle(Tx.s(R.string.rustendo_server)).setView(box)
+                .setPositiveButton(Tx.s(R.string.common_done), (d, w) -> {
+                    String err = Rustendo.server(this, in.getText().toString());
+                    if (err != null) Toast.makeText(this, err, Toast.LENGTH_LONG).show();
+                    else Rustendo.refreshAsync(this);
+                    build();
+                })
+                .setNegativeButton(Tx.s(R.string.common_cancel), null).show();
     }
 
     // ---- Settings page ----
@@ -824,26 +846,31 @@ public final class MainActivity extends Activity {
         upd.addView(new Ui.Setting(this, "📖", Tx.s(R.string.d2n_project), v -> openLink(WIKI_URL)).chevron(this)
                 .value(Tx.s(R.string.d2n_project_note)).view);
 
-        // Banana-Den: the Nextendo Network account (Nextendo.java), for online play
-        Ui.add(content, Ui.section(this, Tx.s(R.string.nextendo_section)), Ui.SECTION_GAP);
+        // D2N: the Rustendo Network account (Rustendo.java), for online play
+        Ui.add(content, Ui.section(this, Tx.s(R.string.rustendo_section)), Ui.SECTION_GAP);
         LinearLayout nx = settingsCard(content);
-        Ui.Setting nxAccount = new Ui.Setting(this, "\uD83C\uDF10", Tx.s(R.string.nextendo_account), null).chevron(this);
-        nxAccount.value(Nextendo.signedIn(this) ? Tx.s(R.string.nextendo_signed_in_as, Nextendo.username(this).isEmpty() ? "?" : Nextendo.username(this)) : Tx.s(R.string.nextendo_not_signed_in));
+        Ui.Setting nxAccount = new Ui.Setting(this, "\uD83C\uDF10", Tx.s(R.string.rustendo_account), null).chevron(this);
+        String why = Rustendo.signedIn(this) ? Rustendo.lastError(this) : "";
+        nxAccount.value((Rustendo.signedIn(this) ? Tx.s(R.string.rustendo_signed_in_as, Rustendo.username(this).isEmpty() ? "?" : Rustendo.username(this)) : Tx.s(R.string.rustendo_not_signed_in))
+                + (why.isEmpty() ? "" : "\n" + why));
         nxAccount.view.setOnClickListener(v -> {
-            if (!Nextendo.signedIn(this)) {
-                Toast.makeText(this, Tx.s(R.string.nextendo_opening_browser), Toast.LENGTH_LONG).show();
-                Nextendo.signIn(this, (ok, msg) -> { Toast.makeText(this, msg, Toast.LENGTH_LONG).show(); if (settingsPage) build(); });
+            if (!Rustendo.signedIn(this)) {
+                Toast.makeText(this, Tx.s(R.string.rustendo_opening_browser), Toast.LENGTH_LONG).show();
+                Rustendo.signIn(this, (ok, msg) -> { Toast.makeText(this, msg, Toast.LENGTH_LONG).show(); if (settingsPage) build(); });
                 return;
             }
-            new PadFocus.Builder(this).setTitle(Tx.s(R.string.nextendo_account))
-                    .setMessage(Tx.s(R.string.nextendo_signed_in_as, Nextendo.username(this)) + (Nextendo.friendCode(this).isEmpty() ? "" : "\n" + Nextendo.friendCode(this)))
-                    .setPositiveButton(Tx.s(R.string.nextendo_sign_out), (d, w) -> { Nextendo.signOut(this); build(); })
+            new PadFocus.Builder(this).setTitle(Tx.s(R.string.rustendo_account))
+                    .setMessage(Tx.s(R.string.rustendo_signed_in_as, Rustendo.username(this)) + (Rustendo.friendCode(this).isEmpty() ? "" : "\n" + Rustendo.friendCode(this)))
+                    .setPositiveButton(Tx.s(R.string.rustendo_sign_out), (d, w) -> { Rustendo.signOut(this); build(); })
                     .setNegativeButton(Tx.s(R.string.common_cancel), null).show();
         });
         nx.addView(nxAccount.view);
-        nx.addView(new Ui.Setting(this, "\uD83C\uDFC1", Tx.s(R.string.nextendo_play_online), null)
-                .toggle(this, Nextendo.enabled(this), (b, on) -> { Nextendo.enabled(this, on); if (on) Nextendo.refreshAsync(this); })
-                .value(Tx.s(R.string.nextendo_play_online_note)).view);
+        nx.addView(new Ui.Setting(this, "\uD83C\uDFC1", Tx.s(R.string.rustendo_play_online), null)
+                .toggle(this, Rustendo.enabled(this), (b, on) -> { Rustendo.enabled(this, on); if (on) Rustendo.refreshAsync(this); })
+                .value(Tx.s(R.string.rustendo_play_online_note)).view);
+        // The server: Rustendo Network unless a self-hosted one is set (each keeps its own sign-in)
+        nx.addView(new Ui.Setting(this, "\uD83D\uDDA5", Tx.s(R.string.rustendo_server), v -> askRustendoServer()).chevron(this)
+                .value(Rustendo.customServer(this) ? Rustendo.server(this) : Tx.s(R.string.rustendo_server_live)).view);
         // D2N: the optional Mii heads import (MiiFirmware), always here, also after "Don't show again" on the message at a game's start
         nx.addView(new Ui.Setting(this, "\uD83D\uDE42", Tx.s(R.string.mii_title), v -> MiiFirmware.start(this)).chevron(this)
                 .value(Tx.s(MiiFirmware.present(this) ? R.string.mii_row_have : R.string.mii_row_add)).view);
@@ -1161,8 +1188,8 @@ public final class MainActivity extends Activity {
         onResumeViews();
         Ondevice.resume(this);
         Updater.resume(this);   // back from "Install unknown apps" with an update download waiting
-        Nextendo.refreshAsync(this);   // Banana-Den: keeps the Nextendo session fresh for the next game
-        Friends.presence(this, 1, "");   // D2N: online on Nextendo while the launcher shows
+        Rustendo.refreshAsync(this);   // D2N: keeps the Rustendo session fresh for the next game
+        Friends.presence(this, 1, "");   // D2N: online on Rustendo while the launcher shows
         ChatNotify.start(this, false);   // D2N: friends' new messages as notifications
         askNotifications();
         onlineUi.removeCallbacks(onlinePoll); onlinePoll.run();   // D2N: the players online in the game
@@ -1183,7 +1210,7 @@ public final class MainActivity extends Activity {
         resumed = false;
         ChatNotify.stop(this);
         onlineUi.removeCallbacks(onlinePoll);
-        Friends.stop(this, false);   // D2N: Nextendo forgets the presence after 90 s (the game, if it starts, says it is playing)
+        Friends.stop(this, false);   // D2N: Rustendo ends the presence 150 s after the last one (the game, if it starts, says it is playing)
         UsersUi.commitName(this);
         bananas.setRunning(false);
         Ondevice.pause(this);

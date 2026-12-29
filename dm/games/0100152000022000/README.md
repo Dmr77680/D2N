@@ -8,6 +8,8 @@ Brought up on the Mac from 4.0.0: boot, the title with its demo race, the Mii pi
 
 **D2N on Android (bring-up, 2026-12-06).** D2N registers update 4.0.1 only (`main` `158c0c73…`, the version Nextendo asks for). The shader tables (`shader_map.tsv`, `shader_facts.tsv`, `shader_pairs.tsv`, `pso_pairs.tsv`) were split from a dump of 4.0.1 (a `.nup` of the base, update v1507328 and the Booster Course Pass add-on): 29,651 shaders (12,530 vertex, 17,092 pixel, 28 compute, 1 geometry), 18,748 variation pairs and 2,665 `pso_pairs` rows, the full scan in 234 s on a PC. The game is not a title the shader layer covers (`0100…`), so Prepare builds the whole library before the first start. Not run on a phone yet: the profile has no `vk_delta.tsv`, `shader_first.tsv` or memory and feature rows in `readiness.tsv` (open).
 
+**Online on Rustendo (current, 2026-12-30).** Nextendo closed; D2N goes online on Rustendo Network (`dm/host/hle_rustendo.c`). Rustendo lists Mario Kart 8 Deluxe 4.0.1 as supported (sign-in, matchmaking, ghosts, friend lobbies; rustendo.network/games). The NEX login gets the server's id token as it is (Rustendo's NEX sign-in verifies it and reads no wrapper), the network service account id is the Rustendo pid, and the launcher asks the network settings with `?game=mk8dx` (session lines `server.0100152000022000`, `nat.0100152000022000` when they differ). The game server's TLS (`hle_nxssl.c`) is checked against the key pins of `GET /api/tls-pins`. Not yet run on a phone (open).
+
 ## What it needs
 
 | Setting | Where | Why |

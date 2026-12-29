@@ -3,7 +3,7 @@
 // Return convention as in hle_friends.c: Result returns RES_FAIL ("saved / submitted" kinds return RES_OK so the game does not retry); bool returns false; events get a bound SystemEvent that never fires.
 #include "hle.h"
 #include "hle_coop.h"
-#include "hle_nextendo.h"
+#include "hle_rustendo.h"
 
 static _Alignas(16) uint8_t g_ev_ldn[0x100];
 
@@ -145,7 +145,7 @@ HLE_FORCE_BIG("_ZN2nn3ssl14BuiltInManager22GetBuiltInCertificatesEPPNS0_26BuiltI
     (void)buf; (void)bn; (void)ids; (void)n; if (out) *out = NULL; return RES_FAIL; }
 
 // ---------- nifm / nsd: offline ----------
-// Banana-Den, Nextendo: the phone's address, a /24 mask, the gateway at .1 and public resolvers (the game only shows them and gives Pia its address)
+// D2N, Rustendo: the phone's address, a /24 mask, the gateway at .1 and public resolvers (the game only shows them and gives Pia its address)
 static int nx_ip_config(uint32_t *ip, uint32_t *mask, uint32_t *gw, uint32_t *dns1, uint32_t *dns2) {
     uint8_t a[4]; if (!nx_local_ip(a)) return 0;
     uint8_t m[4] = {255, 255, 255, 0}, g[4] = {a[0], a[1], a[2], 1}, d1[4] = {1, 1, 1, 1}, d2[4] = {8, 8, 8, 8};
@@ -176,11 +176,11 @@ HLE_FORCE("_ZN2nn3nsd35GetApplicationServerEnvironmentTypeEv", "server environme
 HLE_FORCE("_ZN2nn7friends12SetAllocatorEPFPvmEPFvS1_mE", "friends library allocator; no session is created, ignored", void, h_fr_SetAlloc, void *a, void *f) { (void)a; (void)f; }
 HLE_FORCE_BIG("_ZN2nn7friends13GetFriendListEPiPNS0_6FriendERKNS_7account3UidEiiRKNS0_12FriendFilterE", "friend list is empty (cut)", Result, h_fr_List2,
           int *count, void *out, const void *uid, int off, int n, const void *filt) { (void)out; (void)uid; (void)off; (void)n; (void)filt; if (count) *count = 0; return nx_on() ? RES_OK : RES_FAIL; }
-HLE_FORCE_BIG("_ZN2nn7friends27CheckFriendListAvailabilityEPbRKNS_7account3UidE", "friend list unavailable (cut); available, and empty, on Nextendo (Banana-Den)", Result, h_fr_ListAvail, uint8_t *out, const void *uid) { (void)uid; *out = (uint8_t)nx_on(); return RES_OK; }
+HLE_FORCE_BIG("_ZN2nn7friends27CheckFriendListAvailabilityEPbRKNS_7account3UidE", "friend list unavailable (cut); available, and empty, on Rustendo (D2N)", Result, h_fr_ListAvail, uint8_t *out, const void *uid) { (void)uid; *out = (uint8_t)nx_on(); return RES_OK; }
 HLE_FORCE("_ZN2nn7friends25EnsureFriendListAvailableEPNS0_12AsyncContextERKNS_7account3UidE", "friend list (cut): the request fails at once", Result, h_fr_ListEnsure, void *ctx, const void *uid) { (void)ctx; (void)uid; return RES_FAIL; }
 HLE_FORCE("_ZN2nn7friends12AsyncContext7HasDoneEPb", "async context: always done", Result, h_fr_AcHasDone, void *self, uint8_t *done) { (void)self; *done = 1; return RES_OK; }
 HLE_FORCE("_ZN2nn7friends14AddPlayHistoryERKNS_7account3UidERKNS0_26PlayHistoryRegistrationKeyERKNS0_15InAppScreenNameESA_", "play history is not registered (cut)",
-          Result, h_fr_PlayHist2, const void *uid, const void *key, const void *a, const void *b) { (void)uid; (void)key; (void)a; (void)b; return nx_on() ? RES_OK : RES_FAIL; }   // Nextendo: success, as DEN (hle_friends.c ph_key)
+          Result, h_fr_PlayHist2, const void *uid, const void *key, const void *a, const void *b) { (void)uid; (void)key; (void)a; (void)b; return nx_on() ? RES_OK : RES_FAIL; }   // Rustendo: success, as DEN (hle_friends.c ph_key)
 
 // ---------- ngc: newer SDK overloads (with bool). Always judged as no profanity ----------
 HLE_FORCE("_ZN2nn3ngc15ProfanityFilter10InitializeEPvmb", "profanity filter init; the host has no word list", Result, h_ngc_Init3, void *self, void *work, uint64_t sz, unsigned check) { (void)self; (void)work; (void)sz; (void)check; return RES_OK; }
@@ -225,11 +225,11 @@ HLE_FORCE("_ZN2nn3web19ShowOfflineHtmlPageEPNS0_26OfflineHtmlPageReturnValueERKN
 }
 
 // ---------- C interface (nnsocket* / nnssl*): offline as well. The arguments are all in registers and the host does not look at them ----------
-HLE_FORCE_BIG("nnsocketAccept", "offline (cut); Nextendo: a host socket", int, h_c_sk_Accept, int s, void *a, unsigned *n) { if (nx_on()) return nx_accept(s, a, n); (void)s; (void)a; (void)n; return -1; }
-HLE_FORCE_BIG("nnsocketListen", "offline (cut); Nextendo: a host socket", int, h_c_sk_Listen, int s, int b) { if (nx_on()) return nx_listen(s, b); (void)s; (void)b; return -1; }
-HLE_FORCE_BIG("nnsocketRecvMsg", "offline (cut); Nextendo: a host socket (gRPC's reads)", long, h_c_sk_RecvMsg, int s, void *m, int f) { if (nx_on()) return nx_recvmsg(s, m, f); (void)s; (void)m; (void)f; return -1; }
-HLE_FORCE_BIG("nnsocketSendMsg", "offline (cut); Nextendo: a host socket (gRPC's writes)", long, h_c_sk_SendMsg, int s, const void *m, int f) { if (nx_on()) return nx_sendmsg(s, m, f); (void)s; (void)m; (void)f; return -1; }
-HLE_FORCE_BIG("nnsocketShutdown", "offline (cut); Nextendo: a host socket", int, h_c_sk_Shutdown, int s, int how) { if (nx_on()) return nx_shutdown(s, how); (void)s; (void)how; return -1; }
+HLE_FORCE_BIG("nnsocketAccept", "offline (cut); Rustendo: a host socket", int, h_c_sk_Accept, int s, void *a, unsigned *n) { if (nx_on()) return nx_accept(s, a, n); (void)s; (void)a; (void)n; return -1; }
+HLE_FORCE_BIG("nnsocketListen", "offline (cut); Rustendo: a host socket", int, h_c_sk_Listen, int s, int b) { if (nx_on()) return nx_listen(s, b); (void)s; (void)b; return -1; }
+HLE_FORCE_BIG("nnsocketRecvMsg", "offline (cut); Rustendo: a host socket (gRPC's reads)", long, h_c_sk_RecvMsg, int s, void *m, int f) { if (nx_on()) return nx_recvmsg(s, m, f); (void)s; (void)m; (void)f; return -1; }
+HLE_FORCE_BIG("nnsocketSendMsg", "offline (cut); Rustendo: a host socket (gRPC's writes)", long, h_c_sk_SendMsg, int s, const void *m, int f) { if (nx_on()) return nx_sendmsg(s, m, f); (void)s; (void)m; (void)f; return -1; }
+HLE_FORCE_BIG("nnsocketShutdown", "offline (cut); Rustendo: a host socket", int, h_c_sk_Shutdown, int s, int how) { if (nx_on()) return nx_shutdown(s, how); (void)s; (void)how; return -1; }
 HLE_FORCE_BIG("nnsocketGetAddrInfoWithOptions", "name resolution with resolver options (cut): EAI_FAIL", int, h_c_sk_GaiOpt, const char *h, const char *s, const void *hint, void **res, const void *o, unsigned long n) { if (nx_on()) return nx_getaddrinfo(h, s, hint, res, 0); (void)h; (void)s; (void)hint; (void)o; (void)n; if (res) *res = NULL; return SK_EAI_FAIL; }
 HLE_FORCE_BIG("nnsocketGetAddrInfo", "name resolution (cut): EAI_FAIL", int, h_c_sk_Gai, const char *h, const char *s, const void *hint, void **res) { if (nx_on()) return nx_getaddrinfo(h, s, hint, res, 0); (void)h; (void)s; (void)hint; if (res) *res = NULL; return SK_EAI_FAIL; }
 HLE_FORCE_BIG("nnsocketFreeAddrInfo", "pairs with GetAddrInfo (cut)", void, h_c_sk_FreeAi, void *ai) { if (nx_on()) { nx_freeaddrinfo(ai); return; } (void)ai; }

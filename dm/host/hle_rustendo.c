@@ -1,10 +1,11 @@
-// Banana-Den: online play on Nextendo Network (hle_nextendo.h has the design). Linux / Android only: elsewhere nx_on() is 0 and nothing here is reached.
+// D2N: online play on Rustendo Network (hle_rustendo.h has the design). Linux / Android only: elsewhere nx_on() is 0 and nothing here is reached.
 #include "hle.h"
 #include "hle_coop.h"
-#include "hle_nextendo.h"
+#include "hle_rustendo.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <pthread.h>
 #include <time.h>
 
@@ -29,14 +30,15 @@
 // ---------------------------------------------------------------- the switch and the session
 static int g_on = -1;
 int nx_on(void) {
-    if (g_on < 0) { const char *e = getenv("DM_NEXTENDO"); g_on = e && *e && strcmp(e, "0") != 0; }
+    if (g_on < 0) { const char *e = getenv("DM_RUSTENDO"); g_on = e && *e && strcmp(e, "0") != 0; }
     return g_on;
 }
 
 typedef struct {
-    char token[2048], nnex[2048];
+    char token[2048];
     uint64_t expires, pid, account;
     char username[64], server[128], nat[128], ca[512], country[4];
+    char pins[600];   // the game servers' key pins, comma-separated (GET /api/tls-pins): hle_nxssl.c checks them
 } nx_session;
 static nx_session g_s;
 static int g_have;
@@ -59,12 +61,18 @@ static uint64_t hex64(const char *s) {
 }
 static void copy_field(char *dst, size_t cap, const char *v) { size_t n = strlen(v); if (n >= cap) { dst[0] = 0; return; } memcpy(dst, v, n + 1); }
 
+// This game's own server lines ("server.<title ID>=", "nat.<title ID>="): the server names other hosts for some games (network-config?game=mk8dx)
+static int own_key(const char *k, const char *what) {
+    char want[32]; snprintf(want, sizeof want, "%s.%016llX", what, (unsigned long long)DM_GAME_PROGRAM_ID);
+    return !strcasecmp(k, want);
+}
 static void session_read(void) {
     nx_session s; memset(&s, 0, sizeof s);
+    char own_server[128] = "", own_nat[128] = "";
     const char *path = getenv("DM_NX_SESSION");
     FILE *f = path && *path ? fopen(path, "r") : NULL;
     if (!f) {
-        LOG("[RED] nextendo: no session file (DM_NX_SESSION %s): sign in to Nextendo in the launcher; the game stays offline", path && *path ? "unreadable" : "unset");
+        LOG("[RED] rustendo: no session file (DM_NX_SESSION %s): sign in to Rustendo in the launcher; the game stays offline", path && *path ? "unreadable" : "unset");
     } else {
         static char line[4096];
         while (fgets(line, sizeof line, f)) {
@@ -74,7 +82,6 @@ static void session_read(void) {
             if (!eq) continue;
             *eq = 0; const char *k = line, *v = eq + 1;
             if (!strcmp(k, "token")) copy_field(s.token, sizeof s.token, v);
-            else if (!strcmp(k, "nnex")) copy_field(s.nnex, sizeof s.nnex, v);
             else if (!strcmp(k, "country")) copy_field(s.country, sizeof s.country, v);
             else if (!strcmp(k, "expires")) s.expires = strtoull(v, NULL, 10);
             else if (!strcmp(k, "pid")) s.pid = strtoull(v, NULL, 10);
@@ -83,10 +90,16 @@ static void session_read(void) {
             else if (!strcmp(k, "server")) copy_field(s.server, sizeof s.server, v);
             else if (!strcmp(k, "nat")) copy_field(s.nat, sizeof s.nat, v);
             else if (!strcmp(k, "ca")) copy_field(s.ca, sizeof s.ca, v);
+            else if (!strcmp(k, "pins")) copy_field(s.pins, sizeof s.pins, v);
+            else if (own_key(k, "server")) copy_field(own_server, sizeof own_server, v);
+            else if (own_key(k, "nat")) copy_field(own_nat, sizeof own_nat, v);
         }
         memset(line, 0, sizeof line);
         fclose(f);
     }
+    int own = own_server[0] || own_nat[0];
+    if (own_server[0]) copy_field(s.server, sizeof s.server, own_server);
+    if (own_nat[0]) copy_field(s.nat, sizeof s.nat, own_nat);
     int ok = printable(s.token, 0) && s.pid && s.server[0];
     pthread_mutex_lock(&g_mu);
     if (ok) { g_s = s; g_have = 1; }
@@ -96,17 +109,15 @@ static void session_read(void) {
         struct timespec ts; clock_gettime(CLOCK_REALTIME, &ts);
         uint64_t now = (uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u;
         long long left = s.expires ? (long long)((int64_t)(s.expires - now) / 60000) : -1;
-        LOG("nextendo: session ready (token %u bytes, %lld min left, server %s, nat %s, CA %s)", (unsigned)strlen(s.token), left, s.server,
-            s.nat[0] ? s.nat : "(none)", s.ca[0] ? "file" : "(none)");
-        if (s.expires && s.expires <= now) LOG("[RED] nextendo: the session's token has expired: open the launcher again to refresh it");
-        if (DM_GAME_PROGRAM_ID >> 56 == 0x01) {
-            int dots = 0; for (const char *c = s.nnex; *c; c++) dots += *c == '.';
-            if (s.nnex[0] && printable(s.nnex, 0)) LOG("nextendo: NEX login token (GET /api/nex-token, as DEN) %u bytes, %d dots, %s the session's", (unsigned)strlen(s.nnex), dots, strcmp(s.nnex, s.token) ? "not" : "the same as");
-            else LOG("[RED] nextendo: no NEX login token from GET /api/nex-token in the session file: the id token carries the session's (open the launcher again)");
-            LOG("nextendo: network service account id = the account's pid, as DEN (the session also has an NPLN account id: %s)", s.account ? "yes, not used" : "no");
-        }
+        int pins = 0; for (const char *c = s.pins; *c; c++) pins += *c == ',';
+        LOG("rustendo: session ready (token %u bytes, %lld min left, server %s, nat %s%s, CA %s, %d key pin%s)", (unsigned)strlen(s.token), left, s.server,
+            s.nat[0] ? s.nat : "(none)", own ? ", this game's own" : "", s.ca[0] ? "file" : "(none)", s.pins[0] ? pins + 1 : 0, s.pins[0] && !pins ? "" : "s");
+        if (s.expires && s.expires <= now) LOG("[RED] rustendo: the session's token has expired: open the launcher again to refresh it");
+        if (DM_GAME_PROGRAM_ID >> 56 == 0x01)
+            LOG("rustendo: NEX login with the server's id token as it is; network service account id = the account's pid (the session also has an NPLN account id: %s)",
+                s.account ? "yes, not used" : "no");
     } else if (f) {
-        LOG("[RED] nextendo: the session file is incomplete (token, pid or server missing): sign in to Nextendo again in the launcher");
+        LOG("[RED] rustendo: the session file is incomplete (token, pid or server missing): sign in to Rustendo again in the launcher");
     }
     memset(&s, 0, sizeof s);
 }
@@ -119,14 +130,15 @@ void nx_reload(void) { ensure(); session_read(); }
 uint64_t nx_account_id(void) {
     ensure();
     pthread_mutex_lock(&g_mu);
-    // A Switch 1 title's NEX login presents the account's pid itself, as DEN does (den2 acc.cpp GetEffectiveAccountId: "the linked account's Network ID"):
-    // Mario Kart 8 Deluxe got the NPLN account id here and Nextendo answered its login with 2306-0803 (D2N, 2026-12-07). Mario Kart World keeps the NPLN id
+    // A Switch 1 title's NEX login presents the account's pid itself: "on Rustendo the game knows players by their NEX pid" (rustendo.network/docs/recomp).
+    // (With Nextendo, Mario Kart 8 Deluxe got the NPLN account id here and its login was answered 2306-0803, D2N 2026-12-07.) Mario Kart World keeps the NPLN id,
+    // the account's baas_id on Rustendo: its NPLN sign-in names the player u-<baas_id>, and friends are matched by it
     uint64_t a = DM_GAME_PROGRAM_ID >> 56 == 0x01 ? g_s.pid
                : g_s.account ? g_s.account : g_s.pid ? (0x4e58ull << 48 | (g_s.pid & 0xffffffffffffull)) : 0;   // "NX" over the pid (mkwmp's stand-in): one id per pid, never 0
     pthread_mutex_unlock(&g_mu);
     return a;
 }
-// The Nextendo account's country, two upper-case letters (GET /api/me, as DEN), "" when it has none: Mario Kart 8 Deluxe shows it as the player's flag
+// The Rustendo account's country, two upper-case letters (GET /api/me), "" when it has none: Mario Kart 8 Deluxe shows it as the player's flag
 const char *nx_country(void) {
     static char c[4];
     if (!nx_on() || !nx_have_session()) return "";
@@ -151,7 +163,7 @@ static size_t b64url(const uint8_t *in, size_t n, char *out) {
 }
 static size_t b64url_len(size_t n) { return n / 3 * 4 + (n % 3 ? n % 3 + 1 : 0); }
 static void pid_hex(const char *what, uint64_t pid, char out[17]) {   // 16 hex digits that stay the same for every token of one pid (a console's sub and device id)
-    char key[64]; int n = snprintf(key, sizeof key, "nextendo-%s/%llu", what, (unsigned long long)pid);
+    char key[64]; int n = snprintf(key, sizeof key, "rustendo-%s/%llu", what, (unsigned long long)pid);
     uint64_t h = 0xcbf29ce484222325ull;
     for (int i = 0; i < n; i++) { h ^= (uint8_t)key[i]; h *= 0x100000001b3ull; }
     snprintf(out, 17, "%016llx", (unsigned long long)h);
@@ -161,21 +173,27 @@ static void random_bytes(uint8_t *b, size_t n) {
     if (fd >= 0) { while (got < n) { ssize_t r = read(fd, b + got, n - got); if (r <= 0) break; got += (size_t)r; } close(fd); }
     for (; got < n; got++) b[got] = (uint8_t)(now_ns() >> ((got & 7) * 8));
 }
+// The id token the game gets where a console's BaaS login would give one. A Switch 1 title (NEX) gets the server's id token as it is: Rustendo's NEX sign-in
+// verifies it with the account service's key, and reads no wrapper (crates/rustendo nex_auth.rs). Mario Kart World (NPLN) keeps the shape it goes online with,
+// an unsigned JWT of the console's claims that carries the server's id token in "nnex": Rustendo's NPLN sign-in verifies that inner token (crates/npln auth.rs,
+// wrapped(), as mkwmp sends it) and signs the player in as u-<its sub>, the account's baas_id
 size_t nx_token(char *out, size_t cap) {
     ensure();
+    if (DM_GAME_PROGRAM_ID >> 56 == 0x01) {
+        size_t total = 0;
+        pthread_mutex_lock(&g_mu);
+        if (g_have) { size_t n = strlen(g_s.token); if (out && n < cap) { memcpy(out, g_s.token, n + 1); total = n; } }
+        pthread_mutex_unlock(&g_mu);
+        return total;
+    }
     static char claims[4096];
-    static const char header_npln[] = "{\"alg\":\"RS256\",\"typ\":\"JWT\"}";
-    // A Switch 1 title's NEX login takes DEN's id token (den2 acc.cpp BuildIdToken): kid / typ id_token / jku in the header, jku and the "nintendo"
-    // claim in the body, the nx2 token of GET /api/nex-token in nnex, and a 2048-bit RS256-sized signature. Mario Kart World keeps the shape it goes online with
-    static const char header_nex[] = "{\"alg\":\"RS256\",\"kid\":\"nextendo-baas-key-1\",\"typ\":\"id_token\",\"jku\":\"https://e0d67c509fb203858ebcb2fe3f88c2aa.baas.nintendo.com/1.0.0/certificates\"}";
-    const int nex = DM_GAME_PROGRAM_ID >> 56 == 0x01;
-    const char *header = nex ? header_nex : header_npln;
+    static const char header[] = "{\"alg\":\"RS256\",\"typ\":\"JWT\"}";
     const size_t hlen = strlen(header);
     size_t total = 0;
     pthread_mutex_lock(&g_mu);
     if (g_have) {
-        char sub[17], di[17], jti[37]; uint8_t j[16], sig[256];
-        const size_t siglen = nex ? 256 : 64;
+        char sub[17], di[17], jti[37]; uint8_t j[16], sig[64];
+        const size_t siglen = sizeof sig;
         pid_hex("sub", g_s.pid, sub); pid_hex("di", g_s.pid, di);
         random_bytes(j, sizeof j); random_bytes(sig, siglen);
         j[6] = (uint8_t)((j[6] & 0x0f) | 0x40); j[8] = (uint8_t)((j[8] & 0x3f) | 0x80);
@@ -183,17 +201,9 @@ size_t nx_token(char *out, size_t cap) {
                  j[8], j[9], j[10], j[11], j[12], j[13], j[14], j[15]);
         struct timespec ts; clock_gettime(CLOCK_REALTIME, &ts);
         long long iat = (long long)ts.tv_sec;
-        // Nextendo's reference claims (wiki.nextendo.network/developers, "Game login"): the server reads nnex (and tv); the rest makes it look like the console's token.
-        // tv is the running game's display version (DEN sends the installed title's): it was "1.8.0" for every game, and Nextendo answered Mario Kart 8 Deluxe 4.0.1's
-        // NEX login with error 2306-0819, "a software update is required" (D2N, 2026-12-07)
+        // tv is the running game's display version (hle_sdk16.c)
         const char *dm_display_version(void);
-        const char *nnex = nex && g_s.nnex[0] ? g_s.nnex : g_s.token;
-        int n = nex ? snprintf(claims, sizeof claims,
-                         "{\"sub\":\"%s\",\"aud\":\"ed9e2f05d286f7b8\",\"iss\":\"https://e0d67c509fb203858ebcb2fe3f88c2aa.baas.nintendo.com\",\"typ\":\"id_token\",\"iat\":%lld,\"exp\":%lld,"
-                         "\"jku\":\"https://e0d67c509fb203858ebcb2fe3f88c2aa.baas.nintendo.com/1.0.0/certificates\",\"jti\":\"%s\",\"di\":\"%s\",\"sn\":\"XAW10000000000\",\"bs:did\":\"%s\","
-                         "\"nintendo\":{\"dt\":\"NX Prod 1\",\"pc\":\"HAC\",\"di\":\"%s\",\"sn\":\"XAW10000000000\",\"ist\":false},\"nnex\":\"%s\",\"tv\":\"%s\",\"hm\":true}",
-                         sub, iat, iat + 3 * 60 * 60, jti, di, di, di, nnex, dm_display_version())
-                       : snprintf(claims, sizeof claims,
+        int n = snprintf(claims, sizeof claims,
                          "{\"iss\":\"https://e0d67c509fb203858ebcb2fe3f88c2aa.baas.nintendo.com\",\"aud\":\"ed9e2f05d286f7b8\",\"typ\":\"id_token\",\"sub\":\"%s\","
                          "\"jti\":\"%s\",\"di\":\"%s\",\"bs:did\":\"%s\",\"sn\":\"XAW10000000000\",\"hm\":true,\"tv\":\"%s\",\"iat\":%lld,\"exp\":%lld,\"nnex\":\"%s\"}",
                          sub, jti, di, di, dm_display_version(), iat, iat + 3 * 60 * 60, g_s.token);
@@ -212,6 +222,16 @@ size_t nx_token(char *out, size_t cap) {
     }
     pthread_mutex_unlock(&g_mu);
     return total;
+}
+
+size_t nx_pins(char *out, size_t cap) {
+    ensure();
+    size_t n = 0;
+    pthread_mutex_lock(&g_mu);
+    if (g_have && cap) { n = strlen(g_s.pins); if (n >= cap) n = 0; memcpy(out, g_s.pins, n); out[n] = 0; }
+    else if (cap) out[0] = 0;
+    pthread_mutex_unlock(&g_mu);
+    return n;
 }
 
 // ---------------------------------------------------------------- names
@@ -236,7 +256,7 @@ static int classify(const char *name, uint8_t ip[4]) {
     if (low[n - 1] == '.') n--;
     low[n] = 0;
     if (ipv4_literal(low, ip)) return H_LITERAL;
-    static const char *const doms[] = {"nintendo.net", "nintendo.com", "nintendo.co.jp"};
+    static const char *const doms[] = {"nintendo.net", "nintendo.com", "nintendo.co.jp", "nintendowifi.net"};   // as Eden-Rustendo (rustendo.cpp NintendoDomains)
     for (size_t d = 0; d < sizeof doms / sizeof *doms; d++) {
         size_t k = strlen(doms[d]);
         if (!has_suffix(low, n, doms[d]) || (n > k && low[n - k - 1] != '.')) continue;   // the domain itself or a name under it
@@ -272,7 +292,7 @@ static int cached(host_cache *c, const char *host, uint8_t ip[4]) {   // 10 minu
 }
 static host_cache g_server_c, g_nat_c;
 static pthread_mutex_t g_dns_mu = PTHREAD_MUTEX_INITIALIZER;
-static char g_last_redirect[256];   // the last name the rules sent to the Nextendo server: the TLS server name of a connection that sets none (hle_nxssl.c)
+static char g_last_redirect[256];   // the last name the rules sent to the Rustendo server: the TLS server name of a connection that sets none (hle_nxssl.c)
 void nx_redirect_name(char *out, size_t n) { pthread_mutex_lock(&g_dns_mu); copy_field(out, n, g_last_redirect); pthread_mutex_unlock(&g_dns_mu); }
 static int resolve(const char *name, uint8_t ip[4]) {   // 1 and ip (network order) when the name has an address under the rules
     ensure();
@@ -286,9 +306,9 @@ static int resolve(const char *name, uint8_t ip[4]) {   // 1 and ip (network ord
         pthread_mutex_lock(&g_dns_mu); ok = cached(kind == H_NAT ? &g_nat_c : &g_server_c, host, ip); pthread_mutex_unlock(&g_dns_mu);
     }
     static _Atomic int said;
-    if (!ok) LOG("[RED] nextendo: no address for %s", name ? name : "(null)");
+    if (!ok) LOG("[RED] rustendo: no address for %s", name ? name : "(null)");
     else if (atomic_fetch_add(&said, 1) < 300)
-        LOG("nextendo: %s -> %u.%u.%u.%u (%s)", name, ip[0], ip[1], ip[2], ip[3], kind == H_NAT ? "NAT check" : kind == H_SERVER ? "Nextendo server" : "DNS");
+        LOG("rustendo: %s -> %u.%u.%u.%u (%s)", name, ip[0], ip[1], ip[2], ip[3], kind == H_NAT ? "NAT check" : kind == H_SERVER ? "Rustendo server" : "DNS");
     return ok;
 }
 
@@ -311,7 +331,7 @@ int nx_local_ip(uint8_t ip[4]) {
     return ok;
 }
 
-// ---------------------------------------------------------------- Nextendo's CA (PEM or DER file named by the session)
+// ---------------------------------------------------------------- the server's CA (PEM or DER file named by the session)
 static int b64v(unsigned char c) {
     return c >= 'A' && c <= 'Z' ? c - 'A' : c >= 'a' && c <= 'z' ? c - 'a' + 26 : c >= '0' && c <= '9' ? c - '0' + 52 : c == '+' ? 62 : c == '/' ? 63 : -1;
 }
@@ -343,7 +363,7 @@ const uint8_t *nx_ca(size_t *len) {
             size_t got = fread(text, 1, sizeof text, f); fclose(f);
             der_len = pem_der(text, got, der, sizeof der);
         }
-        if (der_len) LOG("nextendo: CA loaded (%u bytes)", (unsigned)der_len); else LOG("[RED] nextendo: no usable CA file: the game's TLS will refuse the server");
+        if (der_len) LOG("rustendo: CA loaded (%u bytes)", (unsigned)der_len); else LOG("[RED] rustendo: no usable CA file: the game's TLS will refuse the server");
     }
     pthread_mutex_unlock(&g_mu);
     if (len) *len = der_len;
@@ -368,7 +388,7 @@ static void set_err(int e) {   // the socket library's error code and the C libr
 static int fail(int e) {
     set_err(e);
     static _Atomic int said;   // the errors that are not "no data yet" / "in progress", for the first online runs
-    if (e != EAGAIN && e != EINPROGRESS && atomic_fetch_add(&said, 1) < 200) LOG("nextendo: socket call failed, errno %d (%s)", e, strerror(e));
+    if (e != EAGAIN && e != EINPROGRESS && atomic_fetch_add(&said, 1) < 200) LOG("rustendo: socket call failed, errno %d (%s)", e, strerror(e));
     return -1;
 }
 static int slot_of(int fd) { int i = fd - NX_FD_BASE; return i >= 0 && i < NX_FD_MAX && g_fd[i].kind != K_FREE ? i : -1; }
@@ -395,7 +415,7 @@ static int fd_new(int kind, int host, int type) {
     while (i < NX_FD_MAX && g_fd[i].kind != K_FREE) i++;
     if (i < NX_FD_MAX) { memset(&g_fd[i], 0, sizeof g_fd[i]); g_fd[i].kind = kind; g_fd[i].host = host; g_fd[i].type = type; }
     pthread_mutex_unlock(&g_fd_mu);
-    if (i == NX_FD_MAX) { LOG("[RED] nextendo: more than %d sockets open", NX_FD_MAX); return -1; }
+    if (i == NX_FD_MAX) { LOG("[RED] rustendo: more than %d sockets open", NX_FD_MAX); return -1; }
     return NX_FD_BASE + i;
 }
 static int host_of(int fd, int kind) { int i = slot_of(fd); return i >= 0 && (!kind || g_fd[i].kind == kind) ? g_fd[i].host : -1; }
@@ -435,7 +455,7 @@ int nx_socket(int family, int type, int protocol) {
     int base = type & 0xffff;
     if (family != 2) return fail(EAFNOSUPPORT);
     if (base == 3) {   // raw sockets (Pia's ICMP ping): the phone gives an app none; the game runs without its pings (mkwmp)
-        static int once; if (!once++) LOG("nextendo: raw socket (protocol %d) refused, EPROTONOSUPPORT", protocol);
+        static int once; if (!once++) LOG("rustendo: raw socket (protocol %d) refused, EPROTONOSUPPORT", protocol);
         return fail(EPROTONOSUPPORT);
     }
     if (base != SOCK_STREAM && base != SOCK_DGRAM) return fail(EPROTONOSUPPORT);
@@ -444,7 +464,7 @@ int nx_socket(int family, int type, int protocol) {
     int fd = fd_new(K_SOCK, h, base);
     if (fd < 0) { close(h); return fail(EMFILE); }
     g_fd[fd - NX_FD_BASE].guest_nonblock = (type & 0x20000000) != 0;
-    static _Atomic int said; if (atomic_fetch_add(&said, 1) < 100) LOG("nextendo: socket %d (%s, protocol %d)", fd, base == SOCK_DGRAM ? "UDP" : "TCP", protocol);
+    static _Atomic int said; if (atomic_fetch_add(&said, 1) < 100) LOG("rustendo: socket %d (%s, protocol %d)", fd, base == SOCK_DGRAM ? "UDP" : "TCP", protocol);
     return fd;
 }
 int nx_bind(int s, const void *sa, unsigned n) {
@@ -453,7 +473,7 @@ int nx_bind(int s, const void *sa, unsigned n) {
     int r = sa_in(sa, n, &a);
     if (r <= 0) return fail(r < 0 ? EAFNOSUPPORT : EINVAL);
     static _Atomic int said;
-    if (atomic_fetch_add(&said, 1) < 100) { const uint8_t *ip = (const uint8_t *)&a.sin_addr; LOG("nextendo: bind %s %u.%u.%u.%u:%u", g_fd[s - NX_FD_BASE].type == SOCK_DGRAM ? "UDP" : "TCP", ip[0], ip[1], ip[2], ip[3], ntohs(a.sin_port)); }
+    if (atomic_fetch_add(&said, 1) < 100) { const uint8_t *ip = (const uint8_t *)&a.sin_addr; LOG("rustendo: bind %s %u.%u.%u.%u:%u", g_fd[s - NX_FD_BASE].type == SOCK_DGRAM ? "UDP" : "TCP", ip[0], ip[1], ip[2], ip[3], ntohs(a.sin_port)); }
     if (a.sin_port && g_fd[s - NX_FD_BASE].type == SOCK_DGRAM) {   // the port of a socket the game just closed: that socket again, with the router's mapping it had
         pthread_mutex_lock(&g_fd_mu);
         park_purge(ms_now());
@@ -464,7 +484,7 @@ int nx_bind(int s, const void *sa, unsigned n) {
         if (got >= 0) {
             close(h);
             char junk[64]; while (recv(got, junk, sizeof junk, MSG_DONTWAIT) >= 0) {}   // what came while it was parked was for the socket the game closed
-            static _Atomic int said2; if (atomic_fetch_add(&said2, 1) < 50) LOG("nextendo: UDP port %u bound again: the socket closed with it is given back (its NAT mapping kept, as DEN)", ntohs(a.sin_port));
+            static _Atomic int said2; if (atomic_fetch_add(&said2, 1) < 50) LOG("rustendo: UDP port %u bound again: the socket closed with it is given back (its NAT mapping kept, as DEN)", ntohs(a.sin_port));
             return 0;
         }
     }
@@ -472,7 +492,7 @@ int nx_bind(int s, const void *sa, unsigned n) {
     int e = errno;
     if (e == EADDRINUSE && a.sin_port && g_fd[s - NX_FD_BASE].type == SOCK_DGRAM) {   // a port another app holds: any port, as Pia then reports the one it got
         unsigned want = ntohs(a.sin_port); a.sin_port = 0;
-        if (bind(h, (struct sockaddr *)&a, sizeof a) == 0) { LOG("nextendo: UDP port %u in use, bound to another", want); return 0; }
+        if (bind(h, (struct sockaddr *)&a, sizeof a) == 0) { LOG("rustendo: UDP port %u in use, bound to another", want); return 0; }
     }
     return fail(e);
 }
@@ -484,7 +504,7 @@ int nx_connect(int s, const void *sa, unsigned n) {
     static _Atomic int said;
     if (atomic_fetch_add(&said, 1) < 300) {
         const uint8_t *ip = (const uint8_t *)&a.sin_addr;
-        LOG("nextendo: connect %s -> %u.%u.%u.%u:%u", g_fd[s - NX_FD_BASE].type == SOCK_DGRAM ? "UDP" : "TCP", ip[0], ip[1], ip[2], ip[3], ntohs(a.sin_port));
+        LOG("rustendo: connect %s -> %u.%u.%u.%u:%u", g_fd[s - NX_FD_BASE].type == SOCK_DGRAM ? "UDP" : "TCP", ip[0], ip[1], ip[2], ip[3], ntohs(a.sin_port));
     }
     memcpy(g_fd[s - NX_FD_BASE].peer, &a.sin_addr, 4); g_fd[s - NX_FD_BASE].peer_port = ntohs(a.sin_port);
     if (connect(h, (struct sockaddr *)&a, sizeof a) == 0) return 0;
@@ -512,7 +532,7 @@ int nx_close(int s) {
         if (atomic_fetch_add(&said, 1) < 200) {
             const uint8_t *ip = g_fd[i].peer; int err = 0; socklen_t el = sizeof err;
             getsockopt(g_fd[i].host, SOL_SOCKET, SO_ERROR, &err, &el);
-            LOG("nextendo: close socket %d (%s%s%u.%u.%u.%u:%u): %llu bytes sent, %llu received%s%s", s, g_fd[i].type == SOCK_DGRAM ? "UDP" : "TCP", g_fd[i].peer_port ? " to " : "",
+            LOG("rustendo: close socket %d (%s%s%u.%u.%u.%u:%u): %llu bytes sent, %llu received%s%s", s, g_fd[i].type == SOCK_DGRAM ? "UDP" : "TCP", g_fd[i].peer_port ? " to " : "",
                 ip[0], ip[1], ip[2], ip[3], g_fd[i].peer_port, (unsigned long long)g_fd[i].sent, (unsigned long long)g_fd[i].rcvd, err ? ", pending error " : "", err ? strerror(err) : "");
         }
     }
@@ -521,14 +541,14 @@ int nx_close(int s) {
         struct sockaddr_in me; socklen_t ml = sizeof me;
         if (!getsockname(g_fd[i].host, (struct sockaddr *)&me, &ml) && me.sin_family == AF_INET) lport = ntohs(me.sin_port);
         static _Atomic int said3;
-        if (g_fd[i].npe && atomic_fetch_add(&said3, 1) < 60) {   // by other end: Nextendo's server, its NAT check server, else a player or a relay (its address only as private / public)
+        if (g_fd[i].npe && atomic_fetch_add(&said3, 1) < 60) {   // by other end: the Rustendo server, its NAT check server, else a player or a relay (its address only as private / public)
             uint8_t srv[4] = {0}, nat[4] = {0}; int hs, hn;
             pthread_mutex_lock(&g_dns_mu); hs = g_server_c.have; if (hs) memcpy(srv, g_server_c.ip, 4); hn = g_nat_c.have; if (hn) memcpy(nat, g_nat_c.ip, 4); pthread_mutex_unlock(&g_dns_mu);
-            char line[900]; size_t o = (size_t)snprintf(line, sizeof line, "nextendo: UDP port %u traffic:", lport);
+            char line[900]; size_t o = (size_t)snprintf(line, sizeof line, "rustendo: UDP port %u traffic:", lport);
             for (int k = 0; k < g_fd[i].npe && o < sizeof line - 80; k++) {
                 const nx_peer *pe = &g_fd[i].pe[k]; const uint8_t *ip = pe->ip;
                 int priv = ip[0] == 10 || ip[0] == 127 || (ip[0] == 192 && ip[1] == 168) || (ip[0] == 172 && ip[1] >= 16 && ip[1] <= 31) || (ip[0] == 100 && ip[1] >= 64 && ip[1] <= 127);
-                const char *who = hs && !memcmp(ip, srv, 4) ? "Nextendo server" : hn && !memcmp(ip, nat, 4) ? "NAT check server" : priv ? "a private address" : "a public address";
+                const char *who = hs && !memcmp(ip, srv, 4) ? "Rustendo server" : hn && !memcmp(ip, nat, 4) ? "NAT check server" : priv ? "a private address" : "a public address";
                 o += (size_t)snprintf(line + o, sizeof line - o, " [%s:%u out %u in %u]", who, pe->port, pe->out, pe->in);
             }
             if (g_fd[i].pe_more && o < sizeof line - 40) snprintf(line + o, sizeof line - o, " and %u datagrams with others", g_fd[i].pe_more);
@@ -547,7 +567,7 @@ int nx_close(int s) {
     if (!parked) close(h);
     return 0;
 }
-int nx_shutdown(int s, int how) { int h = host_of(s, K_SOCK); if (h < 0) return fail(EBADF); { static _Atomic int said; if (atomic_fetch_add(&said, 1) < 100) LOG("nextendo: shutdown socket %d (how %d)", s, how); } return shutdown(h, how) && errno != ENOTCONN ? fail(errno) : 0; }
+int nx_shutdown(int s, int how) { int h = host_of(s, K_SOCK); if (h < 0) return fail(EBADF); { static _Atomic int said; if (atomic_fetch_add(&said, 1) < 100) LOG("rustendo: shutdown socket %d (how %d)", s, how); } return shutdown(h, how) && errno != ENOTCONN ? fail(errno) : 0; }
 static int name_of(int s, void *sa, unsigned *n, int peer) {
     int h = host_of(s, K_SOCK); struct sockaddr_in a; socklen_t al = sizeof a;
     if (h < 0) return fail(EBADF);
@@ -648,7 +668,7 @@ long nx_recvfrom(int s, void *b, unsigned long n, int flags, void *sa, unsigned 
     if (r < 0) return io_err(s, errno);
     if (dg && a.sin_family == AF_INET) udp_note(s - NX_FD_BASE, &a.sin_addr, a.sin_port, 0);
     { int i = s - NX_FD_BASE; g_fd[i].rcvd += (uint64_t)r;
-      if (!r && n && g_fd[i].type == SOCK_STREAM && !g_fd[i].eof_said) { g_fd[i].eof_said = 1; LOG("nextendo: socket %d: the server closed the connection (%u.%u.%u.%u:%u)", s, g_fd[i].peer[0], g_fd[i].peer[1], g_fd[i].peer[2], g_fd[i].peer[3], g_fd[i].peer_port); } }
+      if (!r && n && g_fd[i].type == SOCK_STREAM && !g_fd[i].eof_said) { g_fd[i].eof_said = 1; LOG("rustendo: socket %d: the server closed the connection (%u.%u.%u.%u:%u)", s, g_fd[i].peer[0], g_fd[i].peer[1], g_fd[i].peer[2], g_fd[i].peer[3], g_fd[i].peer_port); } }
     if (sa && salen) { if (al >= sizeof(struct sockaddr_in) - 8 && a.sin_family == AF_INET) sa_out(&a, sa, salen); else *salen = 0; }
     return (long)r;
 }
@@ -683,7 +703,7 @@ static long msg_io(int s, g_msghdr *m, int flags, int reading) {
     if (hm.msg_name && a.sin_family == AF_INET) udp_note(s - NX_FD_BASE, &a.sin_addr, a.sin_port, !reading);
     else if (!reading && g_fd[s - NX_FD_BASE].peer_port) { uint16_t pb = htons(g_fd[s - NX_FD_BASE].peer_port); udp_note(s - NX_FD_BASE, g_fd[s - NX_FD_BASE].peer, pb, 1); }
     { int i = s - NX_FD_BASE; if (reading) g_fd[i].rcvd += (uint64_t)r; else g_fd[i].sent += (uint64_t)r;
-      if (reading && !r && g_fd[i].type == SOCK_STREAM && !g_fd[i].eof_said) { g_fd[i].eof_said = 1; LOG("nextendo: socket %d: the server closed the connection (%u.%u.%u.%u:%u)", s, g_fd[i].peer[0], g_fd[i].peer[1], g_fd[i].peer[2], g_fd[i].peer[3], g_fd[i].peer_port); } }
+      if (reading && !r && g_fd[i].type == SOCK_STREAM && !g_fd[i].eof_said) { g_fd[i].eof_said = 1; LOG("rustendo: socket %d: the server closed the connection (%u.%u.%u.%u:%u)", s, g_fd[i].peer[0], g_fd[i].peer[1], g_fd[i].peer[2], g_fd[i].peer[3], g_fd[i].peer_port); } }
     if (reading) {
         m->flags = (hm.msg_flags & MSG_TRUNC ? 0x10 : 0) | (hm.msg_flags & MSG_CTRUNC ? 0x20 : 0);
         m->controllen = 0;
@@ -830,7 +850,7 @@ int nx_eventfd_write(int fd, uint64_t v) {
     return write(g_fd[i].host, &v, 8) == 8 ? 0 : fail(errno);
 }
 
-#else   // not Linux: Nextendo is an Android feature of Banana-Den; the Mac and iOS hosts never turn it on
+#else   // not Linux: Rustendo is an Android feature of D2N; the Mac and iOS hosts never turn it on
 int nx_on(void) { return 0; }
 int nx_have_session(void) { return 0; }
 void nx_reload(void) {}
@@ -839,6 +859,7 @@ const char *nx_username(void) { return ""; }
 size_t nx_token(char *out, size_t cap) { (void)out; (void)cap; return 0; }
 int nx_local_ip(uint8_t ip[4]) { (void)ip; return 0; }
 const uint8_t *nx_ca(size_t *len) { if (len) *len = 0; return NULL; }
+size_t nx_pins(char *out, size_t cap) { if (out && cap) out[0] = 0; return 0; }
 int nx_is_fd(int fd) { (void)fd; return 0; }
 int nx_socket(int a, int b, int c) { (void)a; (void)b; (void)c; return -1; }
 int nx_bind(int s, const void *a, unsigned n) { (void)s; (void)a; (void)n; return -1; }

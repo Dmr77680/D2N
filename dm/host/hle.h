@@ -66,7 +66,7 @@ void dm_applet_leave(void);
 // a network: every socket call still fails. A game that shows an event only when it believes it is online (Pokopia: Apples to Applin) then starts it. Read once per translation unit
 static inline int dm_online(void) {
     static int v = -1;
-    if (v < 0) { const char *e = getenv("DM_ONLINE"), *x = getenv("DM_NEXTENDO"); v = (e && *e && strcmp(e, "0") != 0) || (x && *x && strcmp(x, "0") != 0); }   // Banana-Den: DM_NEXTENDO=1 is online too (hle_nextendo.h)
+    if (v < 0) { const char *e = getenv("DM_ONLINE"), *x = getenv("DM_RUSTENDO"); v = (e && *e && strcmp(e, "0") != 0) || (x && *x && strcmp(x, "0") != 0); }   // D2N: DM_RUSTENDO=1 is online too (hle_rustendo.h)
     return v;
 }
 // DM_NET_TRACE=1: logs each nifm / nsd / network clock / socket call the game makes with its result (first 400), to see what a game's online check asks. Read once per translation unit

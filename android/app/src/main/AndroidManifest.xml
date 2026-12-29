@@ -105,7 +105,7 @@
             android:authorities="${applicationId}.logs"
             android:exported="false"
             android:grantUriPermissions="true" />
-        <!-- Banana-Den: keeps the process up while the Nextendo sign-in page is in the browser (NextendoService); FOREGROUND_SERVICE permissions: src/ondevice/AndroidManifest.xml -->
+        <!-- D2N: keeps the process up while the Rustendo sign-in page is in the browser (RustendoService); FOREGROUND_SERVICE permissions: src/ondevice/AndroidManifest.xml -->
         <!-- D2N: Mario Kart World on the home screen with its own picture (GameWidget) -->
         <receiver
             android:name=".GameWidget"
@@ -122,7 +122,7 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <service
-            android:name=".NextendoService"
+            android:name=".RustendoService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
     </application>

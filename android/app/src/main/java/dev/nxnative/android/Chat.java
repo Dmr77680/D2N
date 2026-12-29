@@ -27,11 +27,16 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** D2N: private messages between Nextendo friends, on DEN's chat server (the same as DEN's, so D2N and DEN players talk to each other). The phone identifies
- *  itself with its Nextendo id and a random secret made once and kept on the phone ("pid.secret" as a bearer); the server only lets friends write to each
- *  other (the list this phone publishes). Endpoints: POST /v1/friends, GET /v1/unread, GET /v1/messages?with=&after=, POST /v1/send, POST /v1/read */
+/** D2N: private messages between friends, on DEN's chat server (the same as DEN's, so D2N and DEN players talk to each other). The phone identifies itself with
+ *  its account's player id and a random secret made once and kept on the phone ("pid.secret" as a bearer); the server only lets friends write to each other (the
+ *  list this phone publishes). Endpoints: POST /v1/friends, GET /v1/unread, GET /v1/messages?with=&after=, POST /v1/send, POST /v1/read.
+ *  Off since the move to Rustendo (ON): the chat server proves a player id with a Nextendo sign-in (X-Nextendo-Token), and Nextendo closed; Rustendo's player ids
+ *  are another numbering, so they could meet a number a Nextendo player already holds there. It comes back once the chat server checks a Rustendo sign-in */
 final class Chat {
     private Chat() {}
+
+    /** Messages on or off (see above): off, nothing is sent to the chat server and no chat opens */
+    static final boolean ON = false;
 
     private static final String BASE = "https://2-29-6-216.sslip.io";
     private static final Handler UI = new Handler(Looper.getMainLooper());
@@ -39,7 +44,7 @@ final class Chat {
     static final class Reply { final int code; final JSONObject json; Reply(int code, JSONObject json) { this.code = code; this.json = json; } }
 
     private static String credential(Context c) {
-        long pid = Nextendo.pid(c);
+        long pid = Rustendo.pid(c);
         if (pid <= 0) return "";
         SharedPreferences p = c.getApplicationContext().getSharedPreferences("d2n_chat", Context.MODE_PRIVATE);
         String secret = p.getString("secret", null);
@@ -56,14 +61,10 @@ final class Chat {
 
     /** One call (blocking); code 0 when the server could not be reached, 401 when signed out */
     static Reply request(Context c, String method, String path, JSONObject body) {
+        if (!ON) return new Reply(0, null);
         Reply r = request(c, method, path, body, null);
-        // 401: this player's number is already held by another device (DEN, or D2N on another phone): the Nextendo sign-in proves the number once, and the chat
-        // server adds this device's secret to it (X-Nextendo-Token: read once to identify the player, never kept by the server)
-        if (r.code == 401 && Nextendo.pid(c) > 0) {
-            String nt = null;
-            try { nt = Nextendo.accessToken(c); } catch (Exception ignored) {}
-            if (nt != null && !nt.isEmpty()) r = request(c, method, path, body, nt);
-        }
+        // 401: this player's number is already held by another device (DEN, or D2N on another phone). With Nextendo the sign-in proved the number once
+        // (X-Nextendo-Token); the chat server has no such check for Rustendo yet, so no token of the player's is sent to it
         return r;
     }
     private static Reply request(Context c, String method, String path, JSONObject body, String nextendoToken) {
@@ -98,6 +99,7 @@ final class Chat {
 
     /** Tells the chat server who this player's friends are (blocking) */
     static void publishFriends(Context c, List<Friends.Friend> friends) {
+        if (!ON) return;
         try {
             JSONArray a = new JSONArray();
             for (Friends.Friend f : friends) a.put(f.pid);
@@ -119,6 +121,7 @@ final class Chat {
     static volatile long openPid;
 
     static void open(Activity a, long pid, String name, Runnable onClose) {
+        if (!ON) return;
         openPid = pid;
         ChatNotify.cancel(a, pid);
         int pad = Ui.dp(a, 16);

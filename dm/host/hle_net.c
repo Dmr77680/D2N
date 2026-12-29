@@ -2,7 +2,7 @@
 // Cuts: nifm reports no network; socket only hooks up Initialize (returns success, creates no session), the rest of socket/ssl/friends are hooked up as failures when they come into use.
 #include "hle.h"
 #include "hle_coop.h"
-#include "hle_nextendo.h"
+#include "hle_rustendo.h"
 #include "hle_nxssl.h"
 #include <stdatomic.h>
 #include <errno.h>
@@ -60,7 +60,7 @@ static Result nsd_resolve(const char *fn, void *out, const void *in) {
         }
         name[n] = 0;
         memset(out, 0, 256); memcpy(out, name, (size_t)n + 1);
-        static _Atomic int said; if (atomic_fetch_add(&said, 1) < 40) LOG("nextendo: nsd %s \"%.80s\" -> \"%s\"", fn, (const char *)in, name);
+        static _Atomic int said; if (atomic_fetch_add(&said, 1) < 40) LOG("rustendo: nsd %s \"%.80s\" -> \"%s\"", fn, (const char *)in, name);
         return RES_OK;
     }
     if (out != in) memcpy(out, in, 256);
@@ -198,7 +198,7 @@ static int coop_mixed_poll(coop_node *cn, sk_pollfd *p, uint64_t n, int ms) {
     }
 }
 int dm_sk_poll(void *fds, uint64_t n, int ms) {   // also hle_offline.c's plain pollfd form
-    if (nx_on()) return nx_poll(fds, n, ms);   // Banana-Den: Nextendo's host sockets and eventfds (hle_nextendo.c)
+    if (nx_on()) return nx_poll(fds, n, ms);   // D2N: Rustendo's host sockets and eventfds (hle_rustendo.c)
     { coop_node *cn = dm_coop_node(); if (cn) { sk_pollfd *q = fds; for (uint64_t i = 0; i < n; i++) if (q[i].fd >= COOP_FD_BASE && coop_vnet_is(cn, q[i].fd)) return coop_mixed_poll(cn, q, n, ms); } }
     sk_pollfd *p = fds; int any = 0;
     pthread_mutex_lock(&g_efd_mu);
@@ -300,8 +300,8 @@ HLE_FORCE("nnsocketSetLastErrno", "socket error code kept by the host", void, h_
 // ---------- ssl: offline, Initialize and a context's Create / Destroy succeed, everything else that contacts the service fails ----------
 // A context is a session of the local ssl service, so on Horizon Create works with no network and only a connection needs one; DRAGON QUEST BUILDERS 2 ends its startup when Create fails (main+0x861260).
 // Not cut: Context / Connection construction and destruction, Context::GetContextId (only read and write game objects).
-// D2N: online on Nextendo (nx_on()), the service is hle_nxssl.c's TLS client (mbedTLS); offline every call fails as before. All on the big host stack (TLS needs it)
-#define SSF(m, cname, ...) HLE_FORCE_BIG(m, "ssl service: Nextendo's TLS client when online (hle_nxssl.c), else fails", Result, cname, __VA_ARGS__)
+// D2N: online on Rustendo (nx_on()), the service is hle_nxssl.c's TLS client (mbedTLS); offline every call fails as before. All on the big host stack (TLS needs it)
+#define SSF(m, cname, ...) HLE_FORCE_BIG(m, "ssl service: Rustendo's TLS client when online (hle_nxssl.c), else fails", Result, cname, __VA_ARGS__)
 HLE_FORCE("_ZN2nn3ssl10InitializeEv", "same as nnsslInitialize: succeeds, creates no session (cut)", Result, h_ssl_InitCpp, void) { return RES_OK; }
 HLE_FORCE("_ZN2nn3ssl8FinalizeEv", "pairs with Initialize (cut)", Result, h_ssl_FinCpp, void) { return RES_OK; }
 HLE_FORCE_BIG("_ZN2nn3ssl7Context6CreateENS1_10SslVersionE", "a session of the local ssl service: succeeds offline, connects to nothing (cut)", Result, h_ssl_CtxCreate, void *self, int v) { (void)v; if (nx_on()) return nxs_ctx_create(self); (void)self; return RES_OK; }
@@ -330,14 +330,14 @@ SSF("_ZN2nn3ssl10Connection4ReadEPcPij", h_ssl_CnReadR, void *self, char *b, int
 SSF("_ZN2nn3ssl10Connection5WriteEPKcPij", h_ssl_CnWriteR, void *self, const char *b, int *o, unsigned n) { if (nx_on()) { long r = nxs_cn_write(self, b, n); if (o) *o = r < 0 ? 0 : (int)r; uint32_t e = RES_OK; if (r < 0) nxs_cn_last_error(self, &e); return e; } (void)self; (void)b; (void)n; if (o) *o = 0; return RES_FAIL; }
 SSF("_ZN2nn3ssl10Connection4PollEPNS1_9PollEventES3_j", h_ssl_CnPoll, void *self, uint32_t *o, uint32_t *i, unsigned t) { if (nx_on()) return nxs_cn_poll(self, o, i, t); (void)self; (void)o; (void)i; (void)t; return RES_FAIL; }
 HLE_FORCE_BIG("_ZN2nn3ssl10Connection7PendingEv", "ssl service: bytes in hand (hle_nxssl.c when online), else 0", int, h_ssl_CnPending, void *self) { if (nx_on()) return nxs_cn_pending(self); (void)self; return 0; }
-HLE_FORCE_BIG("_ZN2nn3ssl10Connection4ReadEPcj", "ssl service: Nextendo's TLS client when online (hle_nxssl.c), else read returns -1", int, h_ssl_CnRead, void *self, char *b, unsigned n) { if (nx_on()) return (int)nxs_cn_read(self, b, n, 0); (void)self; (void)b; (void)n; return -1; }
-HLE_FORCE_BIG("_ZN2nn3ssl10Connection5WriteEPKcj", "ssl service: Nextendo's TLS client when online (hle_nxssl.c), else write returns -1", int, h_ssl_CnWrite, void *self, const char *b, unsigned n) { if (nx_on()) return (int)nxs_cn_write(self, b, n); (void)self; (void)b; (void)n; return -1; }
+HLE_FORCE_BIG("_ZN2nn3ssl10Connection4ReadEPcj", "ssl service: Rustendo's TLS client when online (hle_nxssl.c), else read returns -1", int, h_ssl_CnRead, void *self, char *b, unsigned n) { if (nx_on()) return (int)nxs_cn_read(self, b, n, 0); (void)self; (void)b; (void)n; return -1; }
+HLE_FORCE_BIG("_ZN2nn3ssl10Connection5WriteEPKcj", "ssl service: Rustendo's TLS client when online (hle_nxssl.c), else write returns -1", int, h_ssl_CnWrite, void *self, const char *b, unsigned n) { if (nx_on()) return (int)nxs_cn_write(self, b, n); (void)self; (void)b; (void)n; return -1; }
 // C interface (nnssl*, Nintendo's libcurl uses it: Mario Kart 8 Deluxe): each is the C++ call with the object first and the Result form of Read / Write / Peek (count through
-// a pointer). Online on Nextendo, hle_nxssl.c serves them as the C++ take-overs above; offline they fail as before. A pointer argument is written only when it points into
+// a pointer). Online on Rustendo, hle_nxssl.c serves them as the C++ take-overs above; offline they fail as before. A pointer argument is written only when it points into
 // the guest's memory (dm_guest_as_contains), so a signature read wrong cannot write through a count or a size
 int dm_guest_as_contains(uintptr_t a);
 static int gp(const void *p) { return p && dm_guest_as_contains((uintptr_t)p); }
-#define SSC(m, cname, ...) HLE_FORCE_BIG(m, "ssl service, C interface: Nextendo's TLS client when online (hle_nxssl.c), else fails", Result, cname, __VA_ARGS__)
+#define SSC(m, cname, ...) HLE_FORCE_BIG(m, "ssl service, C interface: Rustendo's TLS client when online (hle_nxssl.c), else fails", Result, cname, __VA_ARGS__)
 SSC("nnsslConnectionCreate", h_nssl_Create, void *c, void *ctx) { return nx_on() ? nxs_cn_create(c, ctx) : RES_FAIL; }
 SSC("nnsslConnectionDestroy", h_nssl_Destroy, void *c) { return nx_on() ? nxs_cn_destroy(c) : RES_FAIL; }
 SSC("nnsslConnectionDoHandshake", h_nssl_Handshake0, void *c) { return nx_on() ? nxs_cn_handshake(c) : RES_FAIL; }
@@ -353,7 +353,7 @@ SSC("nnsslConnectionPending", h_nssl_Pending, void *c, int *o) { if (!nx_on()) r
 SSC("nnsslConnectionPoll", h_nssl_Poll, void *c, uint32_t *o, uint32_t *i, unsigned t) { if (!nx_on()) return RES_FAIL; uint32_t in = gp(i) ? *i : 1, out = 0; uint32_t r = nxs_cn_poll(c, &out, &in, t); if (gp(o)) *o = out; return r; }
 SSC("nnsslConnectionSetHostName", h_nssl_SetHost, void *c, const char *h, unsigned n) { return nx_on() && gp(h) ? nxs_cn_set_host(c, h, n) : RES_FAIL; }
 SSC("nnsslConnectionSetIoMode", h_nssl_SetIo, void *c, int m) { return nx_on() ? nxs_cn_set_iomode(c, m) : RES_FAIL; }
-SSC("nnsslConnectionSetNextAlpnProto", h_nssl_SetAlpn, void *c) { return nx_on() ? nxs_cn_ok(c) : RES_FAIL; }   // (the client offers http/1.1, as DEN does for Nextendo)
+SSC("nnsslConnectionSetNextAlpnProto", h_nssl_SetAlpn, void *c) { return nx_on() ? nxs_cn_ok(c) : RES_FAIL; }   // (the client offers http/1.1, as DEN did for Nextendo)
 SSC("nnsslConnectionSetOption", h_nssl_SetOpt, void *c) { return nx_on() ? nxs_cn_ok(c) : RES_FAIL; }
 SSC("nnsslConnectionSetSessionCacheMode", h_nssl_SetCache, void *c) { return nx_on() ? nxs_cn_ok(c) : RES_FAIL; }
 SSC("nnsslConnectionSetSocketDescriptor", h_nssl_SetSock, void *c, int s) { return nx_on() ? nxs_cn_set_socket(c, s) : RES_FAIL; }
@@ -363,4 +363,4 @@ SSC("nnsslContextCreate", h_nssl_CtxCreate, void *x) { return nx_on() ? nxs_ctx_
 SSC("nnsslContextDestroy", h_nssl_CtxDestroy, void *x) { return nx_on() ? nxs_ctx_destroy(x) : RES_OK; }
 SSC("nnsslContextGetContextId", h_nssl_CtxGetId, void *x, uint64_t *o) { (void)x; if (!nx_on()) return RES_FAIL; if (gp(o)) *o = 1; return RES_OK; }
 SSC("nnsslContextRegisterInternalPki", h_nssl_CtxRegPki, void *x, uint64_t *o) { (void)x; if (!nx_on()) return RES_FAIL; if (gp(o)) *o = 1; return RES_OK; }
-SSC("nnsslContextImportServerPki", h_nssl_CtxImpSrv, void *x, uint64_t *o) { (void)x; if (!nx_on()) { if (gp(o)) *o = 0; return RES_FAIL; } if (gp(o)) *o = 2; return RES_OK; }   // (Nextendo's server is not verified)
+SSC("nnsslContextImportServerPki", h_nssl_CtxImpSrv, void *x, uint64_t *o) { (void)x; if (!nx_on()) { if (gp(o)) *o = 0; return RES_FAIL; } if (gp(o)) *o = 2; return RES_OK; }   // (the server is checked by its key in hle_nxssl.c, not by the game's PKI)

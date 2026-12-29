@@ -50,6 +50,7 @@ final class ChatNotify {
 
     /** While an activity shows (MainActivity, GameActivity: inGame, which also shows a short on-screen message) */
     static void start(Activity a, boolean game) {
+        if (!Chat.ON) return;   // messages are off (Chat.java)
         host = a;
         inGame = game;
         UI.removeCallbacks(TICK);
@@ -64,6 +65,7 @@ final class ChatNotify {
 
     /** The 15-minute check with the app closed */
     static void schedule(Context c) {
+        if (!Chat.ON) return;
         try {
             JobScheduler js = c.getSystemService(JobScheduler.class);
             if (js == null || js.getPendingJob(JOB_ID) != null) return;
@@ -97,7 +99,7 @@ final class ChatNotify {
 
     /** One check (blocking): every friend with a message newer than the one already notified gets a notification (and, in the game, a short on-screen message) */
     static synchronized void check(Context c, Activity game) {
-        if (Nextendo.pid(c) <= 0) return;
+        if (!Chat.ON || Rustendo.pid(c) <= 0) return;
         Chat.Reply r = Chat.request(c, "GET", "/v1/unread", null);
         JSONArray arr = r.json == null ? null : r.json.optJSONArray("unread");
         if (r.code != 200 || arr == null) return;

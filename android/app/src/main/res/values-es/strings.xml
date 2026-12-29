@@ -1419,15 +1419,15 @@
     <string name="home_moved_title">Las actualizaciones pasan a un nuevo responsable</string>
     <string name="home_moved_body">La próxima versión de D2N la compila y firma a partir de ahora el nuevo responsable. Se instala una sola vez como app nueva y seguirá recibiendo actualizaciones desde ahí. Las versiones anteriores siguen funcionando. Sigue la página del proyecto.</string>
     <string name="home_moved_open">Abrir la página del proyecto</string>
-    <!-- D2N / Nextendo -->
-    <string name="nextendo_account">Cuenta de Nextendo</string>
-    <string name="nextendo_not_signed_in">Sin sesión: toca para iniciar sesión con tu cuenta de Nextendo</string>
-    <string name="nextendo_signed_in_as">Sesión iniciada como %1$s</string>
-    <string name="nextendo_opening_browser">Abriendo la página de inicio de sesión de Nextendo en tu navegador…</string>
-    <string name="nextendo_sign_out">Cerrar sesión</string>
-    <string name="nextendo_play_online">Jugar en línea en Nextendo</string>
-    <string name="nextendo_play_online_note">Los modos en línea de Mario Kart World usan Nextendo Network. Desactivado: el juego sigue sin conexión. El juego en línea necesita la versión 1.9.0 del juego: Nextendo ya no acepta la 1.8.0, que sigue funcionando sin conexión.</string>
-    <string name="d2n_goal">Inicia sesión en Nextendo en Ajustes y luego corre en línea. La ayuda y las novedades están en el Discord de DEN.</string>
+    <!-- D2N / Rustendo -->
+    <string name="rustendo_account">Cuenta de Rustendo</string>
+    <string name="rustendo_not_signed_in">Sin sesión: toca para iniciar sesión con tu cuenta de Rustendo</string>
+    <string name="rustendo_signed_in_as">Sesión iniciada como %1$s</string>
+    <string name="rustendo_opening_browser">Abriendo la página de inicio de sesión de Rustendo en tu navegador…</string>
+    <string name="rustendo_sign_out">Cerrar sesión</string>
+    <string name="rustendo_play_online">Jugar en línea en Rustendo</string>
+    <string name="rustendo_play_online_note">El juego en línea usa Rustendo Network (rustendo.network/games enumera los juegos compatibles) y requiere una dirección de correo confirmada en tu cuenta de Rustendo. Desactivado: los juegos siguen sin conexión.</string>
+    <string name="d2n_goal">Inicia sesión en Rustendo en Ajustes y luego corre en línea. La ayuda y las novedades están en el Discord de DEN.</string>
     <string name="d2n_discord">Discord de DEN</string>
     <string name="d2n_discord_note">Ayuda, errores y novedades: el soporte de D2N es solo allí</string>
     <string name="d2n_project">El proyecto D2N</string>

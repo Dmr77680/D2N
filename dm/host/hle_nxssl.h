@@ -1,4 +1,4 @@
-// D2N: nn::ssl for Nextendo (hle_nxssl.c), called by the ssl take-overs of hle_net.c when nx_on(). Results are nn::Result values (0: success)
+// D2N: nn::ssl for Rustendo (hle_nxssl.c), called by the ssl take-overs of hle_net.c when nx_on(). Results are nn::Result values (0: success)
 #pragma once
 #include <stdint.h>
 

@@ -2,6 +2,8 @@
 
 A Switch 2 game: version 1.8.0, from a dump of one Application content (version 0) that carries the 1.8.0 code and data, with no separate update. SDK 21.4.0 built for the Switch 2 (`sdk` names its spec `Ounce`), NVN2. Nintendo EPD's engine (sead / agl / gsys, Phive, Havok 2023.2), modules `main` + `subsdk0` (NintendoSDK movie) + `subsdk1` (`nn::ecli`, Nintendo's embedded Mono runtime) + `sdk`. **Plays on Android** (current: 1.8.0 on a 16 GB phone, checked 2026-11-08; Supported on the player pages; needs a 16 GB phone, `readiness.tsv`). Earlier (resolved): the base build stopped at its first frames on the Mac and the arm64 Android emulator on its sparse textures, and on the phone its image allocations ran out ([Open](#open)); see [Boot (Android; 1.8.0)](#boot-android-180). Its closest relative here is [Donkey Kong Bananza](../040074A01BF12000/README.md) (same engine, NVN2, Ampere shader code).
 
+**Online on Rustendo (open, 2026-12-30).** Nextendo closed; D2N goes online on Rustendo Network (`dm/host/hle_rustendo.c`). Mario Kart World is not on Rustendo's list of supported games yet (rustendo.network/games), though its open-source backend has an NPLN service for it (matchmaking into a race and joining a friend's room by its ID, mapped from 1.8.0's code). D2N keeps the token shape the game goes online with: the console-shaped JWT carrying the server's id token in `nnex`, which Rustendo's NPLN sign-in reads, and the network service account id is the account's `baas_id` (`npln_account_id`). Not yet run on a phone.
+
 ## What it needs
 
 | Setting | Where | Why |
